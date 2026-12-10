@@ -1,0 +1,261 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 1900 1740" preserveAspectRatio="xMidYMin meet" role="img" aria-labelledby="title description">
+  <title id="title">SleepOps Admin Space and model deployment architecture</title>
+  <desc id="description">Shows how an Admin Space trains and reviews model candidates, queues a deployment, and uses GitHub Actions to validate and publish a model to the SleepOps prediction Space.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="8" refX="8" refY="4" orient="auto">
+      <path d="M0 0 9 4 0 8Z" fill="#30343a"/>
+    </marker>
+    <marker id="arrowBlue" markerWidth="10" markerHeight="8" refX="8" refY="4" orient="auto">
+      <path d="M0 0 9 4 0 8Z" fill="#3978dc"/>
+    </marker>
+    <marker id="arrowRed" markerWidth="10" markerHeight="8" refX="8" refY="4" orient="auto">
+      <path d="M0 0 9 4 0 8Z" fill="#b72c31"/>
+    </marker>
+    <style>
+      .sans{font-family:Arial,Inter,sans-serif}
+      .title{fill:#b72c31;font-size:34px;font-weight:700}
+      .subtitle{fill:#555b62;font-size:16px}
+      .section{fill:#737980;font-size:12px;font-weight:700;letter-spacing:1.6px}
+      .heading{fill:#252a30;font-size:17px;font-weight:700}
+      .label{fill:#30353b;font-size:13px;font-weight:600}
+      .detail{fill:#565d64;font-size:12px}
+      .small{fill:#727980;font-size:11px}
+      .tiny{fill:#777d84;font-size:10px}
+      .card{fill:#fff;stroke:#d2d6da;stroke-width:1.4}
+      .soft{fill:#f7f8fa;stroke:#d8dce0;stroke-width:1}
+      .frame{fill:#fff;stroke:#92979d;stroke-width:1.3;stroke-dasharray:5 5}
+      .bluebox{fill:#f3f7fd;stroke:#4a7ed0;stroke-width:1.3}
+      .solid{fill:none;stroke:#30343a;stroke-width:1.8;marker-end:url(#arrow)}
+      .blue{fill:none;stroke:#3978dc;stroke-width:1.9;marker-end:url(#arrowBlue)}
+      .dashed{fill:none;stroke:#777e86;stroke-width:1.5;stroke-dasharray:5 5;marker-end:url(#arrow)}
+      .reverse{fill:none;stroke:#b72c31;stroke-width:1.5;stroke-dasharray:5 4;marker-end:url(#arrowRed)}
+      .icon{fill:none;stroke:#293039;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+      .accent{fill:none;stroke:#3978dc;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round}
+      .badge{fill:#b72c31}
+      .badge-text{fill:#fff;font-size:11px;font-weight:700;text-anchor:middle}
+      .pill{fill:#f0f3f7;stroke:#d6dbe1;stroke-width:1}
+    </style>
+  </defs>
+  <rect width="1900" height="1740" fill="#fff"/>
+
+  <g class="sans">
+    <text x="950" y="58" text-anchor="middle" class="title">SleepOps - Admin Space to Production</text>
+    <text x="950" y="90" text-anchor="middle" class="subtitle">Train · review · deploy</text>
+
+    <text x="60" y="132" class="section">DATA PREPARATION</text>
+
+    <rect x="60" y="153" width="330" height="158" rx="8" class="card"/>
+    <rect x="82" y="180" width="48" height="54" rx="4" class="bluebox"/>
+    <path d="M92 192h28m-28 8h28m-28 8h15m-15 17h5l4-8 5 13 5-9h9" class="icon"/>
+    <text x="150" y="190" class="heading">Sleep-EDF data</text>
+    <text x="150" y="220" class="detail">EEG + sleep stages</text>
+    <text x="82" y="280" class="small">Raw recordings</text>
+
+    <rect x="430" y="153" width="330" height="158" rx="8" class="card"/>
+    <rect x="452" y="180" width="48" height="54" rx="4" class="bluebox"/>
+    <path d="M461 191h30m-30 8h30m-30 8h20m-20 18h6l4-8 5 13 5-9h9" class="icon"/>
+    <text x="520" y="190" class="heading">Preprocess</text>
+    <text x="520" y="220" class="detail">Features + stage labels</text>
+    <text x="452" y="280" class="small">Notebook</text>
+
+    <rect x="800" y="153" width="330" height="158" rx="8" class="card"/>
+    <ellipse cx="850" cy="188" rx="24" ry="8" fill="#f3f7fd" stroke="#3978dc" stroke-width="1.7"/>
+    <path d="M826 188v40c0 5 11 9 24 9s24-4 24-9v-40m-48 18c0 5 11 9 24 9s24-4 24-9" class="accent"/>
+    <text x="890" y="190" class="heading">Dataset</text>
+    <text x="890" y="220" class="detail">NPZ · v1 / v2</text>
+    <text x="822" y="280" class="small">Subject-wise splits</text>
+
+    <path d="M390 232H422" class="solid"/>
+    <path d="M760 232H792" class="solid"/>
+    <path d="M965 311V350H860V388" class="blue"/>
+    <text x="880" y="347" class="small">Save dataset</text>
+
+    <text x="60" y="363" class="section">ADMIN CONTROL PANEL</text>
+
+    <rect x="60" y="385" width="560" height="730" rx="10" class="frame"/>
+    <text x="90" y="421" class="heading">Private SleepOps Admin Space</text>
+    <rect x="90" y="462" width="76" height="27" rx="13" class="pill"/>
+    <rect x="174" y="462" width="92" height="27" rx="13" class="pill"/>
+    <rect x="274" y="462" width="82" height="27" rx="13" class="pill"/>
+    <rect x="364" y="462" width="91" height="27" rx="13" class="pill"/>
+    <text x="128" y="480" text-anchor="middle" class="small">Data</text>
+    <text x="220" y="480" text-anchor="middle" class="small">Training</text>
+    <text x="315" y="480" text-anchor="middle" class="small">Models</text>
+    <text x="409" y="480" text-anchor="middle" class="small">Compare</text>
+
+    <rect x="88" y="505" width="505" height="102" rx="7" class="soft"/>
+    <circle cx="112" cy="529" r="13" class="badge"/><text x="112" y="533" class="badge-text">1</text>
+    <text x="136" y="534" class="label">Choose a dataset</text>
+    <text x="110" y="565" class="detail">Choose NPZ · DVC</text>
+    <path d="M535 537h31l8 8v28h-39zM566 537v9h8" class="accent"/>
+    <path d="M543 558l6 6 13-14" class="accent"/>
+
+    <rect x="88" y="618" width="505" height="120" rx="7" class="soft"/>
+    <circle cx="112" cy="642" r="13" class="badge"/><text x="112" y="646" class="badge-text">2</text>
+    <text x="136" y="647" class="label">Train a candidate</text>
+    <text x="110" y="677" class="detail">v1 CNN · v2 stage-aware</text>
+    <text x="110" y="703" class="detail">Validation selects checkpoint</text>
+    <path d="M538 653h34v34h-34zM548 643v10m14-10v10m-14 34v10m14-10v10m-34-34h10m-10 14h10m34-14h10m-10 14h10" class="accent"/>
+    <circle cx="555" cy="670" r="7" class="accent"/>
+
+    <rect x="88" y="749" width="505" height="126" rx="7" class="soft"/>
+    <circle cx="112" cy="773" r="13" class="badge"/><text x="112" y="777" class="badge-text">3</text>
+    <text x="136" y="778" class="label">Review and compare</text>
+    <text x="110" y="811" class="detail">Validation · matched cohort · live model</text>
+    <text x="110" y="844" class="small">Only passing improvements qualify</text>
+    <path d="M535 847v-31h34v31zm5-8 8-9 7 5 9-13" class="accent"/>
+
+    <rect x="88" y="886" width="505" height="202" rx="8" fill="#fffaf9" stroke="#d7a1a1" stroke-width="1.2"/>
+    <circle cx="112" cy="910" r="13" class="badge"/><text x="112" y="914" class="badge-text">4</text>
+    <text x="136" y="915" class="label">Production deployment</text>
+    <rect x="110" y="935" width="198" height="42" rx="7" fill="#b72c31"/>
+    <text x="209" y="961" text-anchor="middle" fill="#fff" font-size="13" font-weight="700">Deploy best model</text>
+    <text x="325" y="961" class="detail">Queue only</text>
+    <text x="110" y="1007" class="detail">promote.yml verifies → tests → publishes</text>
+    <path d="M535 946h28l-5 18-9 10-9-10zM549 946v-11m-5 30 5-6 5 6" class="accent"/>
+    <rect x="110" y="1043" width="452" height="27" rx="5" fill="#f0f3f7"/>
+    <circle cx="130" cy="1056" r="8" class="accent"/>
+    <path d="M130 1051v5l4 2" class="accent"/>
+    <text x="145" y="1061" class="small">Queued →</text>
+    <circle cx="211" cy="1056" r="8" class="accent"/>
+    <path d="M207 1056l3 3 6-7" class="accent"/>
+    <text x="225" y="1061" class="small">Live /</text>
+    <circle cx="273" cy="1056" r="8" fill="none" stroke="#b72c31" stroke-width="1.5"/>
+    <path d="M270 1053l6 6m0-6-6 6" fill="none" stroke="#b72c31" stroke-width="1.5" stroke-linecap="round"/>
+    <text x="287" y="1061" class="small">Failed</text>
+
+    <rect x="690" y="385" width="340" height="700" rx="10" class="card"/>
+    <text x="860" y="421" text-anchor="middle" class="heading">Private HF bucket</text>
+    <text x="860" y="443" text-anchor="middle" class="small">Admin ↔ Actions</text>
+
+    <rect x="714" y="468" width="292" height="126" rx="7" class="soft"/>
+    <path d="M736 493h39v35h-39zM736 502h39m-28-9v35m21-35v35" class="icon"/>
+    <text x="790" y="496" class="label">Dataset versions</text>
+    <text x="790" y="516" class="small">DVC · archive</text>
+    <text x="732" y="570" class="detail">Locked NPZ</text>
+
+    <rect x="714" y="610" width="292" height="122" rx="7" class="soft"/>
+    <path d="M736 637h40v42h-40zM744 628h40v42" fill="#fff" stroke="#3978dc" stroke-width="1.8"/>
+    <text x="795" y="640" class="label">Candidate</text>
+    <text x="732" y="710" class="detail">Weights · metrics</text>
+
+    <rect x="714" y="748" width="292" height="130" rx="7" fill="#f3f7fd" stroke="#9bb6df"/>
+    <path d="M738 775h36v29h-36zM745 768h36v29" fill="#fff" stroke="#3978dc" stroke-width="1.8"/>
+    <text x="793" y="783" class="label">Deploy queue</text>
+    <text x="732" y="848" class="detail">Request · status</text>
+
+    <rect x="714" y="897" width="292" height="150" rx="7" fill="#fffaf9" stroke="#d7a1a1"/>
+    <text x="732" y="925" class="label">Release guard</text>
+    <path d="M952 916l22 8v17c0 14-10 23-22 29-12-6-22-15-22-29v-17z" class="accent"/>
+    <path d="M941 940l8 8 15-17" class="accent"/>
+    <text x="732" y="970" class="detail">Only promote.yml updates live</text>
+    <text x="732" y="1000" class="small">Admin reads status</text>
+
+    <path d="M690 710H628" class="blue"/>
+    <text x="651" y="698" text-anchor="middle" class="tiny">data</text>
+    <path d="M620 960H682" class="blue"/>
+    <text x="651" y="948" text-anchor="middle" class="tiny">candidate</text>
+    <path d="M690 1030H628" class="dashed"/>
+    <text x="659" y="1018" text-anchor="middle" class="tiny">status</text>
+
+    <rect x="1090" y="385" width="740" height="180" rx="9" class="card"/>
+    <rect x="1115" y="410" width="44" height="44" rx="8" class="bluebox"/>
+    <circle cx="1137" cy="432" r="13" fill="none" stroke="#3978dc" stroke-width="2"/>
+    <path d="M1137 425v8l6 4" class="accent"/>
+    <text x="1175" y="423" class="heading">GitHub Actions · promote.yml</text>
+    <text x="1175" y="448" class="detail">Queue poll · 10 min</text>
+    <text x="1115" y="500" class="detail">Pull request + candidate</text>
+    <text x="1115" y="535" class="small">Training never deploys directly</text>
+
+    <path d="M1030 820H1040V520H1082" class="blue"/>
+    <path d="M1460 565V627" class="solid"/>
+
+    <rect x="1075" y="605" width="770" height="535" rx="9" class="frame"/>
+    <text x="1100" y="630" class="section">PROMOTE · VERIFY · PUBLISH</text>
+
+    <rect x="1095" y="646" width="730" height="140" rx="8" class="card"/>
+    <circle cx="1123" cy="672" r="14" class="badge"/><text x="1123" y="676" class="badge-text">5</text>
+    <text x="1150" y="678" class="heading">Verify candidate</text>
+    <text x="1120" y="722" class="detail">Dataset · checksum · cohort · gates</text>
+    <text x="1120" y="752" class="small">Must beat live validation loss</text>
+    <path d="M1768 682l22 8v17c0 14-10 23-22 29-12-6-22-15-22-29v-17z" class="accent"/>
+    <path d="M1757 706l8 8 15-17" class="accent"/>
+
+    <path d="M1460 786V814" class="solid"/>
+    <rect x="1095" y="822" width="730" height="130" rx="8" class="card"/>
+    <circle cx="1123" cy="848" r="14" class="badge"/><text x="1123" y="852" class="badge-text">6</text>
+    <text x="1150" y="854" class="heading">Build + smoke-test</text>
+    <text x="1120" y="897" class="detail">Docker · API · frontend</text>
+    <text x="1120" y="928" class="small">Fail = stop release</text>
+    <path d="M1753 875h30l14 14v31h-44zM1783 875v14h14M1761 904l7 7 15-17" class="accent"/>
+
+    <path d="M1460 952V980" class="solid"/>
+    <rect x="1095" y="988" width="730" height="137" rx="8" class="card"/>
+    <circle cx="1123" cy="1014" r="14" class="badge"/><text x="1123" y="1018" class="badge-text">7</text>
+    <text x="1150" y="1020" class="heading">Publish + live-check</text>
+    <text x="1120" y="1062" class="detail">Champion → Prediction Space</text>
+    <text x="1120" y="1095" class="small">Failure → rollback · report status</text>
+    <path d="M1760 1036h30v25h-30zM1768 1053l7 7 17-20M1775 1036v-11m-9 0h18" class="accent"/>
+
+    <path d="M1095 1080H1065V1030H1038" class="dashed"/>
+    <path d="M1460 1125V1165H1360V1212" class="blue"/>
+    <text x="1420" y="1160" class="small">live model</text>
+
+    <text x="60" y="1170" class="section">APP CODE · SEPARATE PATH</text>
+    <rect x="60" y="1190" width="560" height="470" rx="9" class="frame"/>
+    <text x="90" y="1227" class="heading">ci.yml · App release</text>
+    <rect x="90" y="1250" width="500" height="154" rx="7" class="card"/>
+    <path d="M126 1300h42l16 16v48h-58zM168 1300v16h16M137 1330h34m-34 12h34m-34 12h24" class="accent"/>
+    <text x="205" y="1324" class="label">Test · build · deploy app</text>
+    <text x="205" y="1352" class="detail">Admin + Prediction Spaces</text>
+    <text x="205" y="1382" class="small">Not a model release</text>
+
+    <rect x="90" y="1422" width="500" height="198" rx="7" class="soft"/>
+    <text x="115" y="1455" class="label">Local release</text>
+    <text x="115" y="1486" class="detail">Train → validate → registry → API restart</text>
+    <path d="M115 1550h450" stroke="#d6d9dd"/>
+    <text x="115" y="1577" class="small">Compose · API · dashboard · Prometheus</text>
+    <path d="M550 1464a16 16 0 1 1-3-9m3-7v12h-12" class="accent"/>
+
+    <rect x="690" y="1190" width="1140" height="470" rx="9" class="frame"/>
+    <text x="720" y="1227" class="section">PRODUCTION · PREDICTION SPACE</text>
+
+    <rect x="1110" y="1245" width="500" height="94" rx="8" class="card"/>
+    <circle cx="1140" cy="1274" r="13" class="badge"/><text x="1140" y="1278" class="badge-text">8</text>
+    <path d="M1164 1261h33v34h-33zM1171 1261v-8h33v34h-7" class="icon"/>
+    <text x="1212" y="1275" class="heading">Model registry</text>
+    <text x="1164" y="1315" class="small">Champion → checkpoint</text>
+
+    <path d="M1360 1339V1372" class="blue"/>
+    <rect x="1110" y="1380" width="500" height="98" rx="8" class="card"/>
+    <circle cx="1140" cy="1408" r="13" class="badge"/><text x="1140" y="1412" class="badge-text">9</text>
+    <rect x="1164" y="1396" width="40" height="40" rx="5" class="bluebox"/>
+    <path d="M1172 1406h24m-24 8h24m-24 8h17" class="icon"/>
+    <text x="1218" y="1410" class="heading">FastAPI</text>
+    <text x="1164" y="1458" class="small">/predict · /metrics</text>
+
+    <path d="M1360 1478V1510" class="solid"/>
+    <path d="M1380 1510V1486" class="blue"/>
+    <text x="1400" y="1502" class="tiny">request ↑ · result ↓</text>
+    <rect x="1110" y="1518" width="500" height="100" rx="8" class="card"/>
+    <circle cx="1140" cy="1546" r="13" class="badge"/><text x="1140" y="1550" class="badge-text">10</text>
+    <rect x="1164" y="1534" width="42" height="38" rx="4" class="bluebox"/>
+    <path d="M1171 1566v-12h7v12m4 0v-22h7v22m4 0v-15h7v15" class="icon"/>
+    <text x="1218" y="1548" class="heading">React dashboard</text>
+    <text x="1164" y="1598" class="small">EEG · forecast</text>
+
+    <rect x="725" y="1374" width="350" height="190" rx="8" class="card"/>
+    <text x="750" y="1405" class="heading">Monitor</text>
+    <circle cx="780" cy="1450" r="22" fill="#fff" stroke="#e17b24" stroke-width="2.5"/>
+    <path d="M765 1456v-10l7 5 6-14 7 19 7-11 7 10" fill="none" stroke="#e17b24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="818" y="1450" class="label">Prometheus</text>
+    <text x="750" y="1490" class="detail">API /metrics</text>
+    <text x="750" y="1513" class="detail">Latency · drift</text>
+    <text x="750" y="1540" class="small">Drift ≠ accuracy</text>
+    <path d="M1075 1440H1102" class="blue"/>
+    <text x="1088" y="1428" text-anchor="middle" class="tiny">scrape</text>
+
+    <text x="60" y="1700" class="small">MODEL RELEASE · REQUEST → VERIFY → TEST → PUBLISH</text>
+    <text x="1840" y="1700" text-anchor="end" class="small">SleepOps</text>
+  </g>
+</svg>
