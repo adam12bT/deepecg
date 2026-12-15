@@ -15,7 +15,7 @@
 {\Large Final Project Report}\\[3mm]CS495 --- Deep Learning\\[8mm]
 \rule{\linewidth}{1pt}\\[6mm]
 {\Huge\bfseries\color{ink}SleepOps}\\[5mm]
-{\LARGE Sleep--Wake Detection and Awakening Forecasting from EEG}\\[6mm]
+{\LARGE Sleep Staging and Awakening Forecasting from EEG}\\[6mm]
 \rule{\linewidth}{1pt}\vfill
 {\large By}\\[4mm]
 Asma Gannar\\[2mm]Eya Bedoui\\[2mm]Adam Bouassida\\[2mm]Louay Zeidi\\[2mm]Skander Bouricha\vfill
@@ -33,9 +33,9 @@ We declare that this submission represents our original project work and that we
 \par\begingroup\footnotesize\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.3}\begin{tabularx}{\linewidth}{llX}\toprule Student & Share & Deep learning responsibilities\\\midrule
 Asma Gannar & 20\% & Prepare EEG windows, train the causal CNN and test the effect of kernel width.\\
 Eya Bedoui & 20\% & Implement masked attention and position embeddings, then verify causal predictions.\\
-Adam Bouassida & 20\% & Train the sleep detection head, compare logistic regression and analyze state errors.\\
+Adam Bouassida & 20\% & Train the five-stage classifier, compare logistic regression and analyze state errors.\\
 Louay Zeidi & 20\% & Build the awakening targets, train the softmax head and evaluate forecast probabilities.\\
-Skander Bouricha & 20\% & Optimize joint training, select checkpoints and validate inference through the dashboard.\\\bottomrule\end{tabularx}\endgroup\par
+Skander Bouricha & 20\% & Generate out-of-fold predictions, select checkpoints and validate inference through the dashboard.\\\bottomrule\end{tabularx}\endgroup\par
 \par\medskip{\bfseries\color{accent} Signatures}\par
 Asma Gannar\hfill\rule{8cm}{0.4pt}\par
 Eya Bedoui\hfill\rule{8cm}{0.4pt}\par
@@ -55,28 +55,27 @@ Skander Bouricha\hfill\rule{8cm}{0.4pt}\par
 
 
 
-
 \clearpage
 \small \section*{1   Introduction}
 \addcontentsline{toc}{section}{1   Introduction --- Five minutes of EEG, two questions}
 {\large\color{accent} Five minutes of EEG, two questions}\par
 At the end of a five-minute recording, a reviewer may want to know whether the person is asleep. If they are, the next question is how soon they might wake up. These questions require different evidence. A model can recognize sleep reliably and still assign little probability to the correct awakening interval.\par
-SleepOps addresses both questions through supervised learning on electroencephalography (EEG) time series. It summarizes each completed 30-second interval, called an epoch, using eleven measurements from one channel. A shared neural network estimates the sleep state throughout the window and assigns probabilities to thirteen possible outcomes over the next hour. [4]\par
+SleepOps addresses both questions through supervised learning on electroencephalography (EEG) time series. It summarizes each completed 30-second interval, called an epoch, using eleven measurements from one channel. A classifier predicts five stages independently for each epoch. A causal forecaster combines those probabilities with the EEG features and assigns probabilities to thirteen possible outcomes over the next hour. [4]\par
 \par\medskip{\bfseries\color{accent} Why forecast a distribution?}\par
 Consider a person who remains asleep for the next hour. Assigning an exact awakening time of 60 minutes would turn a limit on observation into an event. SleepOps reserves one outcome for no sustained awakening within the hour. The other twelve outcomes each cover five minutes. A reviewer can inspect the full distribution or add the first twelve probabilities to answer a simpler within-hour question.\par
 \par\medskip{\bfseries\color{accent} Research question}\par
 Does a causal CNN-Transformer improve on logistic regression for state detection and on the training-set frequencies for forecasting when all test participants are unseen? We evaluate these tasks separately. A retrospective review dashboard lets a user explore a recording or supply a feature window. The evaluation covers research data only and does not establish suitability for clinical decisions or automatic alarms.\par
 \par\medskip{\bfseries\color{accent} Report structure}\par
-Section 2 explains the data, related work and scoring rules. Section 3 follows the signal from preprocessing to the two prediction heads and dashboard. Section 4 compares methods, examines errors and interprets one saved forecast. Section 5 identifies the next experiments needed to assess generalization.\par
+Section 2 explains the data, related work and scoring rules. Section 3 follows the signal from preprocessing to the stage classifier, forecaster and dashboard. Section 4 compares methods, examines errors and explains how to interpret the outputs. Section 5 identifies the next experiments needed to assess generalization.\par
 \clearpage
 \small \section*{2   Background}
 \addcontentsline{toc}{section}{2   Background --- Prior work and study population}
 {\large\color{accent} Prior work and study population}\par
-EEG measures electrical activity over time. A hypnogram assigns a sleep stage to each epoch. In this experiment the annotated sleep stages share one label, Sleep, while Wake forms the second class. The event of interest starts at a Sleep-to-Wake transition followed by at least four consecutive Wake epochs, including the first. This two-minute rule excludes shorter interruptions. [4]\par
+EEG measures electrical activity over time. A hypnogram assigns a sleep stage to each epoch. The classifier distinguishes Wake, N1, N2, N3 and REM. For sleep detection, the four sleep stages are grouped together. The event of interest starts at a Sleep-to-Wake transition followed by at least four consecutive Wake epochs, including the first. This two-minute rule excludes shorter interruptions. [4]\par
 \par\medskip{\bfseries\color{accent} Related work}\par
 DeepSleepNet combined convolutional feature extraction with bidirectional recurrent layers for sleep staging from raw single-channel EEG [2]. It illustrates why both local patterns and temporal context matter. For a prediction made at the end of each epoch, later observations are unavailable. SleepOps uses a causal convolution and masked self-attention, drawing on the Transformer architecture [3]. The model works on spectral summaries and adds a time-to-awakening objective. These task differences preclude a direct score comparison with DeepSleepNet.\par
 \par\medskip{\bfseries\color{accent} Sleep-EDF Expanded}\par
-PhysioNet distributes 197 overnight polysomnographic recordings in Sleep-EDF Expanded v1.0.0 [1]. The project archive uses 153 recordings from 78 people. All nights from one participant stay in the same partition. The table counts full state windows separately from eligible forecast examples. [4, 5]\par
+PhysioNet distributes 197 overnight polysomnographic recordings in Sleep-EDF Expanded v1.0.0 [1]. The base archive uses 153 recordings from 78 people. All nights from one participant stay in the same partition. The table describes the base archive before the stage-label upgrade. It counts full state windows separately from eligible forecast examples. [4, 5]\par
 \par\begingroup\footnotesize\setlength{\tabcolsep}{3pt}\renewcommand{\arraystretch}{1.3}\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrr}\toprule Partition & People & Nights & State windows & Forecasts\\\midrule
 Training & 46 & 89 & 115,242 & 17,444\\
 Validation & 16 & 32 & 37,596 & 5,962\\
@@ -95,18 +94,19 @@ Precision measures how often a predicted state is correct. Recall measures how m
 Giving the two recalls equal weight prevents the more frequent Sleep epochs from dominating the score.\par
 \par{\centering F1(c) = 2 TP / (2 TP + FP + FN)\par}
 \par{\centering Macro F1 = (F1(Wake) + F1(Sleep)) / 2\par}
-F1 combines precision and recall. Its macro average gives equal weight to each state while penalizing both missed epochs and false detections. Higher values are better for both summary scores.\par
+F1 combines precision and recall. Its macro average gives equal weight to each state while penalizing both missed epochs and false detections. For five-stage scoring, both averages instead sum across all five classes and divide by five. Higher scores are better.\par
 \par\medskip{\bfseries\color{accent} Awakening forecasts}\par
 For N eligible windows, let p(i,k) denote the probability of class k in window i and y(i) its observed class. Classes 0 through 11 cover the next hour. Class 12 represents no event within that horizon. [4]\par
-\par{\centering Log loss = $-$(1/N) $\sum_i$ ln p(i, y(i))\par}
+\par{\centering Log loss = $-$(1/N) $\sum\_i$ ln p(i, y(i))\par}
 Log loss evaluates the full distribution. Assigning very little probability to the observed interval incurs a large penalty, even if the total within-hour probability is reasonable.\par
-\par{\centering q(i) = 1 $-$ p(i,12)      /      Brier score = (1/N) $\sum_i$ (q(i) $-$ a(i))$^2$\par}
+\par{\centering q(i) = 1 $-$ p(i,12)      /      Brier score = (1/N) $\sum\_i$ (q(i) $-$ a(i))$^2$\par}
 Here a(i) equals one for an awakening within the hour and zero otherwise. The Brier score measures the mean squared error of the event probability. It ignores which five-minute interval contains the event. Both forecast scores improve as they decrease.\par
 \clearpage
 \small \section*{3   Methodology}
 \addcontentsline{toc}{section}{3   Methodology --- From EEG to labeled windows}
 {\large\color{accent} From EEG to labeled windows}\par
-\par\includegraphics[width=\linewidth,height=7cm,keepaspectratio]{flow.png}\par{\footnotesize Figure 1. Training and inference share the same feature order and scaling.}\par
+\par\medskip{\bfseries\color{accent} What enters the model?}\par
+The EEG trace in Figure 2 represents voltage over time. The network receives numeric features extracted from the signal. Neither the plotted waveform nor its pixels enter the classifier.\par
 \par\medskip{\bfseries\color{accent} Signal preparation}\par
 The preprocessing notebook selects Fpz-Cz EEG at 100 Hz and aligns it with the annotated epochs. Each 30-second epoch contains 3,000 samples. A fourth-order Butterworth bandpass retains 0.5 to 30 Hz. Welch spectral estimation uses two-second segments. The pipeline computes log power and relative power for delta, theta, alpha, sigma and beta bands, then adds the logarithm of the root mean square amplitude. [4]\par
 Ten contiguous epochs form a 10 by 11 matrix, oldest first. For feature j, the model receives (x $-$ mean) / scale using training statistics saved in the checkpoint. The interface accepts unscaled features so the service can apply the same transformation once.\par
@@ -117,93 +117,77 @@ For example, an onset 17 minutes after the last input belongs to the 15 to 20 mi
 \small \section*{3   Methodology}
 \addcontentsline{toc}{section}{3   Methodology --- SleepOps system architecture}
 {\large\color{accent} SleepOps system architecture}\par
-\par\includegraphics[width=\linewidth,height=17cm,keepaspectratio]{system-architecture.png}\par{\footnotesize Figure 2. From EEG recordings to a deployed prediction. Green identifies the active model and its release path. Amber identifies the candidate and review tools. [4, 5]}\par
-The two training paths use different label sets. Validation determines which checkpoint can enter the registry. The React dashboard sends feature windows to FastAPI and receives predictions. Prometheus collects service metrics. The team can compare candidate behavior in Admin before changing the active release.\par
+\par\includegraphics[width=\linewidth,height=16cm,keepaspectratio]{system-architecture.png}\par{\footnotesize Figure 1. SleepOps training, validation and serving workflow. The release path requires approval. The stage-aware run remains a review candidate. [4, 5]}\par
+The classifier produces stage probabilities used by the forecaster. Training runs and validation scores are tracked in MLflow. Admin supports candidate review. For an approved release, FastAPI accepts EEG feature windows and returns predictions to the React dashboard. Prometheus collects service metrics.\par
 \clearpage
 \small \section*{3   Methodology}
-\addcontentsline{toc}{section}{3   Methodology --- Inside the binary CNN-Transformer}
-{\large\color{accent} Inside the binary CNN-Transformer}\par
-\par\includegraphics[width=\linewidth,height=17cm,keepaspectratio]{neural-network.png}\par{\footnotesize Figure 3. SleepOps binary CNN-Transformer [4]. The blue stacks show intermediate representations. Green circles illustrate a subset of the 64 features. Red circles show output units. Layout inspired by the supplied CNN illustration.\par\medskip{\bfseries\color{accent} Reading the diagram}\par The orange outline spans three consecutive epochs. The convolution uses these 90 seconds to produce one local representation. Left padding preserves all ten time steps. After the GELU activation, the network adds a learned position vector to each step. The triangular pattern shows which epochs each attention query can access. Blank cells mark future epochs.}\par
-At each time step, causal masking restricts attention to the current and earlier epochs. The state head therefore gives ten time-ordered estimates. The forecast head produces a single probability distribution. Adding the first twelve probabilities gives the chance of a sustained awakening within one hour.\par
+\addcontentsline{toc}{section}{3   Methodology --- Stage-aware neural network}
+{\large\color{accent} Stage-aware neural network}\par
+\par\includegraphics[width=\linewidth,height=16cm,keepaspectratio]{neural-network.png}\par{\footnotesize Figure 2. Stage-aware inference [4]. The waveform and heatmaps are schematic. A subset of hidden units is drawn for clarity. The layout follows the supplied CNN illustration.}\par
+\par\medskip{\bfseries\color{accent} From EEG to five stages}\par
+Read each row from left to right. The classifier processes each of the ten epochs independently. Its hidden layers contain 64 and 32 units with GELU and dropout. Softmax converts five logits into probabilities for Wake, N1, N2, N3 and REM. Sleep probability equals one minus the Wake probability.\par
+\par\medskip{\bfseries\color{accent} How the two rows connect}\par
+The forecaster receives all eleven standardized EEG features and all five predicted probabilities for each epoch. The green columns show these extra features. The triangular attention mask prevents access to later epochs. Only the last encoded vector enters the 13-class output layer.\par
 \clearpage
 \small \section*{3   Methodology}
-\addcontentsline{toc}{section}{3   Methodology --- Shared network and training}
-{\large\color{accent} Shared network and training}\par
-\par\medskip{\bfseries\color{accent} Temporal representation}\par
-The binary model is trained from scratch. A one-dimensional convolution with 64 output channels and kernel width three receives two positions of left padding. Each output can therefore depend on the current and two preceding epochs. Learned position embeddings encode order. Two Transformer blocks each use four attention heads, layer normalization, residual connections and a 128-unit feed-forward layer with GELU activation. [3, 4]\par
+\addcontentsline{toc}{section}{3   Methodology --- Training the classifier and forecaster}
+{\large\color{accent} Training the classifier and forecaster}\par
+\par\medskip{\bfseries\color{accent} Stage classification}\par
+A multilayer perceptron learns from expert stage labels. For class c with count n(c) among N training examples, the weight is the square root of N divided by five times the count, as shown below. This increases the influence of rare stages. The optimizer minimizes weighted cross-entropy. Validation uses unweighted stage cross-entropy to select the training duration. [4]\par
+\par{\centering w(c) = sqrt[N / (5 n(c))]\par}
+\par\medskip{\bfseries\color{accent} Preventing information leakage}\par
+The training participants are divided into five groups. For each group, a classifier fitted on the remaining groups predicts the held-out participants. Combining these predictions gives the forecaster stage features from classifiers that have never trained on those people. A final stage classifier fitted on the training partition supplies validation, test and inference probabilities.\par
+\par\medskip{\bfseries\color{accent} Temporal forecasting}\par
+A causal convolution with 64 filters and two positions of left padding covers the current epoch and up to two earlier epochs. GELU and learned position embeddings precede two Transformer blocks. Each block uses four attention heads, residual connections, layer normalization and a 64 to 128 to 64 feed-forward network. Each head uses 16 dimensions. [3, 4]\par
 \par{\centering Attention(Q,K,V) = softmax(QK$^T$ / 4 + M) V\par}
-Each head compares a query Q with keys K across 16 dimensions and averages values V. The mask M is zero for available positions and negative infinity for later ones. The divisor is the square root of 16. A sigmoid maps each state logit to a sleep probability. A separate linear projection and softmax map the last representation to thirteen probabilities.\par
-\par\medskip{\bfseries\color{accent} Optimization and checkpoint selection}\par
-For binary label s and predicted sleep probability r, binary cross-entropy averages the loss below. The forecast head uses multiclass log loss as defined in Section 2. The optimizer averages the available task losses at each update. [4]\par
-\par{\centering Binary loss = $-$s ln r $-$ (1 $-$ s) ln(1 $-$ r)\par}
-\par\begingroup\footnotesize\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.3}\begin{tabularx}{\linewidth}{lX}\toprule Training setting & Recorded value [4, 5]\\\midrule
-Optimizer and schedule & AdamW, fixed learning rate 0.001\\
-Regularization & Weight decay 0.01, dropout 0.10\\
-Batch size and seed & 512 and 495\\
+The mask M excludes future positions. After final normalization, the last vector is projected to thirteen logits. Forecast cross-entropy determines the selected forecaster checkpoint.\par
+\par\begingroup\footnotesize\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.3}\begin{tabularx}{\linewidth}{lX}\toprule Setting & Stage-aware pipeline [4, 5]\\\midrule
+Framework and optimizer & PyTorch, AdamW\\
 Gradient norm limit & 1.0\\
-Epoch limit and patience & 20 epochs, 5 without improvement\\
-Hardware & NVIDIA GeForce RTX 3060 Laptop GPU\\
-Runtime & PyTorch 2.6.0+cu124, bfloat16 autocast\\\bottomrule\end{tabularx}\endgroup\par
-The selection criterion was the arithmetic mean of validation binary and forecast losses. Training stopped after nine epochs. The checkpoint at epoch four had the lowest validation mean, 1.0100. No test score entered that selection rule. [5]\par
+Default batch size and rate & 512 and 0.001\\
+Default dropout and patience & 0.10 and 5 epochs\\
+Selected epochs & Classifier 15, forecaster 4\\\bottomrule\end{tabularx}\endgroup\par
+The run manifest does not identify the training hardware.\par
 \clearpage
 \small \section*{4   Results and Discussion}
-\addcontentsline{toc}{section}{4   Results and Discussion --- Performance on unseen participants}
-{\large\color{accent} Performance on unseen participants}\par
-\par\medskip{\bfseries\color{accent} Sleep and wake detection}\par
-Each scored epoch contributes once. The 40,046 full test windows and 414 short-history epochs yield 40,460 decisions. The threshold for Sleep was 0.5. Higher scores indicate better detection. [5]\par
-\par\begingroup\footnotesize\setlength{\tabcolsep}{3pt}\renewcommand{\arraystretch}{1.3}\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrr}\toprule Partition & Method & Balanced accuracy & Macro F1\\\midrule
-Validation & Logistic regression & 0.8459 & 0.8476\\
-Validation & CNN-Transformer & 0.8839 & 0.8971\\
-Test & Logistic regression & 0.8565 & 0.8579\\
-Test & CNN-Transformer & 0.8920 & 0.9048\\\bottomrule\end{tabular*}\endgroup\par
-\par\medskip{\bfseries\color{accent} Where the improvement came from}\par
-The columns below show predictions. Each row fixes the expert label. The neural model corrected more Sleep errors in aggregate than Wake errors. [5]\par
-\par\begingroup\footnotesize\setlength{\tabcolsep}{3pt}\renewcommand{\arraystretch}{1.3}\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrr}\toprule Expert label & Logistic Wake & Logistic Sleep & Neural Wake & Neural Sleep\\\midrule
-Wake & 10,700 & 2,637 & 10,850 & 2,487\\
-Sleep & 2,423 & 24,700 & 803 & 26,320\\\bottomrule\end{tabular*}\endgroup\par
-The neural network made 1,620 fewer errors on true Sleep and 150 fewer on true Wake. Sleep recall reached 97.0\%, while Wake recall was 81.4\%. Of the 3,290 remaining mistakes, 2,487 were Wake epochs classified as Sleep. This matters because the dashboard can show an awakening forecast when the person is already awake.\par
-\par\medskip{\bfseries\color{accent} Forecasting}\par
-Of 6,365 eligible test windows, 3,026 contained an awakening within the hour. The baseline assigns every window the same thirteen probabilities estimated from training counts. Lower values are better. [5]\par
-\par\begingroup\footnotesize\setlength{\tabcolsep}{3pt}\renewcommand{\arraystretch}{1.3}\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrr}\toprule Partition & Method & Log loss & Brier score\\\midrule
-Validation & Training frequencies & 1.8351 & 0.2531\\
-Validation & CNN-Transformer & 1.8178 & 0.2489\\
-Test & Training frequencies & 1.8551 & 0.2523\\
-Test & CNN-Transformer & 1.8072 & 0.2307\\\bottomrule\end{tabular*}\endgroup\par
-Relative to the baseline, test log loss fell by 2.6\% and Brier score by 8.6\%. These scores assess different questions. The Brier improvement alone cannot establish precise onset timing.\par
-\clearpage
-\small \section*{4   Results and Discussion}
-\addcontentsline{toc}{section}{4   Results and Discussion --- Interpreting a held-out forecast}
-{\large\color{accent} Interpreting a held-out forecast}\par
-\par\includegraphics[width=\linewidth,height=7cm,keepaspectratio]{heldout_forecast.png}\par{\footnotesize Figure 4. Saved test forecast for SC4071 compared with the training frequencies. [5]}\par
-\par\medskip{\bfseries\color{accent} What the model predicted}\par
-At 40,830 seconds from the start of recording SC4071, the network assigned 65.17\% to no sustained awakening within the next hour. The training frequency for that outcome was 8,203 of 17,444 windows, or 47.02\%. The model therefore reduced the estimated within-hour probability from 52.98\% to 34.83\%. The observed outcome was class 12. The stored value of 60 minutes denotes the horizon in this example. [5]\par
-\par\medskip{\bfseries\color{accent} Why the selected epoch matters}\par
-\par\begingroup\footnotesize\setlength{\tabcolsep}{3pt}\renewcommand{\arraystretch}{1.3}\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrr}\toprule Epoch & Training BCE & Validation BCE & Validation log loss & Mean\\\midrule
-1 & 0.3034 & 0.2407 & 1.8745 & 1.0576\\
-4 & 0.2068 & 0.2022 & 1.8178 & 1.0100\\
-9 & 0.1916 & 0.1829 & 1.8767 & 1.0298\\\bottomrule\end{tabular*}\endgroup\par
-Between epochs four and nine, validation binary cross-entropy (BCE) improved while forecast loss increased. Selecting by detection alone would favor a later checkpoint among these examples. The joint criterion retained the earlier one. A single correct forecast cannot establish calibration across windows. [5]\par
+\addcontentsline{toc}{section}{4   Results and Discussion --- Evaluation on 16 unseen participants}
+{\large\color{accent} Evaluation on 16 unseen participants}\par
+The project guide reports the following held-out scores for the stage-aware model [4]. The available summary rounds scores to three decimals. The classification baselines apply to sleep versus wake only.\par
+\par\medskip{\bfseries\color{accent} Classification}\par
+\par\begingroup\footnotesize\setlength{\tabcolsep}{3pt}\renewcommand{\arraystretch}{1.3}\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrr}\toprule Task and method & Balanced accuracy & Macro F1\\\midrule
+Five stages, neural classifier & 0.651 & 0.651\\
+Sleep or wake, neural classifier & 0.850 & 0.860\\
+Sleep or wake, logistic regression & 0.856 & 0.858\\\bottomrule\end{tabular*}\endgroup\par
+The neural classifier scored 0.006 lower on balanced accuracy and 0.002 higher on macro F1 than logistic regression. The metrics give slightly different rankings because balanced accuracy averages recalls, whereas F1 also reflects false positives. Without class-level counts, we cannot identify which stages account for most errors.\par
+\par\medskip{\bfseries\color{accent} Awakening forecasts}\par
+\par\begingroup\footnotesize\setlength{\tabcolsep}{3pt}\renewcommand{\arraystretch}{1.3}\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrr}\toprule Method & Log loss & Brier score\\\midrule
+Training frequencies & 1.855 & 0.252\\
+Stage-aware forecaster & 1.812 & 0.235\\\bottomrule\end{tabular*}\endgroup\par
+The forecast reduced log loss by 0.043 and Brier score by 0.017 relative to the constant prior. The first comparison measures how much probability the forecaster places on the correct outcome. The second measures the quality of its total within-hour probability. Neither comparison isolates the contribution of the five stage features.\par
+\par\medskip{\bfseries\color{accent} Release decision}\par
+The stage-aware model missed the validation thresholds for sleep detection and remains a review candidate [4, 5]. Better forecasting alone did not establish that the full system met its release criteria. The available summary lacks participant-level scores, so small differences should be interpreted cautiously.\par
 \clearpage
 \small \section*{4   Results and Discussion}
 \addcontentsline{toc}{section}{4   Results and Discussion --- Dashboard and critical assessment}
 {\large\color{accent} Dashboard and critical assessment}\par
-\par\includegraphics[width=\linewidth,height=7cm,keepaspectratio]{dashboard.png}\par{\footnotesize Figure 5. SleepOps upload view rendered locally with a test schema and no patient data. The connection indicator reflects simulated API responses.}\par
+\par\includegraphics[width=\linewidth,height=7cm,keepaspectratio]{dashboard.png}\par{\footnotesize Figure 3. SleepOps upload view rendered locally with a test schema and no patient data. The connection indicator reflects simulated API responses.}\par
 \par\medskip{\bfseries\color{accent} From model output to interface}\par
 The React dashboard supports recording selection and CSV or NumPy feature uploads. FastAPI supplies model metadata and predictions. At the final epoch the interface uses the predicted state to decide whether to display the forecast. The project also tracks runs in MLflow and records release decisions in a validation-gated registry. [4, 5]\par
 \par\medskip{\bfseries\color{accent} Limits of the evidence}\par
 The published forecast scores condition on expert Sleep. At deployment, a false Wake decision suppresses a potentially useful forecast. A false Sleep decision can produce one outside the evaluated population. A complete system test should report how often the gate opens correctly and how accurate the displayed probabilities are.\par
-The causal masking check found zero change in earlier logits after later inputs were perturbed [5]. This tests the network on prepared features. A separate replay from raw samples is needed to verify the timing of filtering and feature extraction. Temporal context may help distinguish transient fluctuations from state changes, but the comparisons do not isolate the effects of convolution, attention and joint training.\par
+The model passed a synthetic test that changes later inputs and checks earlier predictions [4]. This checks the network on prepared features. Verification of the full preprocessing path requires replaying raw samples in time order.\par
+\par\medskip{\bfseries\color{accent} Illustrative output}\par
+For example, a final Wake probability of 0.20 implies sleep probability 0.80. If the last forecast class has probability 0.65, the chance of a sustained awakening within the hour is 0.35. These values demonstrate the calculation and are not measured predictions.\par
 \clearpage
 \small \section*{5   Conclusion}
 \addcontentsline{toc}{section}{5   Conclusion --- What the experiment establishes}
 {\large\color{accent} What the experiment establishes}\par
-The shared CNN-Transformer improved both detection measures and both forecast scores over the chosen baselines on sixteen unseen participants. Most of the reduction in detection errors came from recognizing Sleep. Wake remained harder to identify, with nearly one in five Wake epochs classified as Sleep. The forecast improved on a constant prior, although the gain in interval-level log loss was modest. [5]\par
-\par\medskip{\bfseries\color{accent} Validity and next experiments}\par
-Overlapping windows from the same night share most of their input. Treating 6,365 forecasts as independent observations would overstate the amount of evidence. A follow-up evaluation should resample participants with all their nights intact and report paired confidence intervals for the difference between methods. Multiple training seeds would also expose variation in checkpoint selection.\par
-To test which components help, train a convolution-only network, an attention-only network and separate single-task networks with the same split and input features. Compare them using the existing validation protocol. Evaluate the selected design on a fresh cohort and examine calibration by grouping similar predicted probabilities and comparing them with observed event frequencies.\par
-\par\medskip{\bfseries\color{accent} Stage-aware extension}\par
-The repository also implements a second design. An epoch classifier maps eleven features through hidden layers of 64 and 32 units to Wake, N1, N2, N3 and REM. Its five probabilities join the original features, giving a 16-channel sequence to a causal forecaster. This design requires expert stage labels that the binary archive lacks. The current loader expects a version-two checkpoint. The project guide reports stage macro F1 of 0.651, binary balanced accuracy of 0.850 and forecast log loss of 1.812 for the candidate. It missed the detection thresholds for promotion. [4]\par
-A follow-up should evaluate both systems on the same people using the forecasts that each system actually displays.\par
+The two-stage pipeline estimates five sleep stages and uses the full probability distribution to forecast sustained awakening. On sixteen unseen participants, the forecast improved over training frequencies on both reported measures. Sleep detection was mixed. Logistic regression achieved higher balanced accuracy, while the neural classifier achieved slightly higher macro F1. [4]\par
+\par\medskip{\bfseries\color{accent} What remains uncertain}\par
+Overlapping windows from the same night share observations. A follow-up study should resample participants with all their nights intact and report paired confidence intervals. Multiple training seeds would show how much checkpoint selection affects the results.\par
+\par\medskip{\bfseries\color{accent} Next experiments}\par
+To measure the value of stage information, compare the 16-feature forecaster with an otherwise identical network trained on eleven EEG features alone. Preserve the same participants, forecast targets and validation protocol. Compare predicted and observed event frequencies across probability ranges to check calibration.\par
+A second evaluation should measure the entire dashboard workflow. Count how often an incorrect Wake decision hides a useful forecast, and how often an incorrect Sleep decision produces a forecast during wakefulness. This would link the two tasks to the predictions a reviewer actually sees.\par
 \clearpage
 \small \section*{References}
 \addcontentsline{toc}{section}{References --- Sources and reproducibility}
@@ -218,9 +202,9 @@ Supratak, A., Dong, H., Wu, C. and Guo, Y. (2017). DeepSleepNet. A model for aut
 Vaswani, A. et al. (2017). Attention Is All You Need. Advances in Neural Information Processing Systems, 30.\par
 \url{https://arxiv.org/abs/1706.03762}
 \par\medskip{\bfseries\color{accent} [4] SleepOps project materials}\par
-CS495 project repository. README, MLOPS, preprocessing and training notebooks, EEG model definitions, stage pipeline and React dashboard. The binary training notebook documents the evaluated architecture. The current model module describes the stage-aware successor.\par
-\par\medskip{\bfseries\color{accent} [5] Experiment records}\par
-SleepOps release bcade40f7b96403fbf096748da70e173. Dataset manifest in configs/dataset.json. Training history, validation and test metrics, and held-out forecast in reports/. Values in tables are rounded from these files. Derived changes use the unrounded values.\par
+CS495 project repository. README, MLOPS, preprocessing and training notebooks, EEG model definitions, stage pipeline and React dashboard. The stage-aware model is defined in eeg\_model.py. Training and evaluation are implemented in sleepops/stage\_pipeline.py. MLOPS.md reports the held-out comparisons. The synthetic test is in tests/test\_model.py.\par
+\par\medskip{\bfseries\color{accent} [5] Dataset and model records}\par
+The base dataset manifest is configs/dataset.json. The stage-aware model manifest is configs/stage\_aware\_model.json, run 0953df84193d4c658f17d9f17061629f. It records the selected epochs and review status. The default training parameters are in configs/train.toml.\par
 \par\medskip{\bfseries\color{accent} Writing and tooling disclosure}\par
-OpenAI Codex assisted with drafting, calculations, figure preparation and formatting using the supplied project materials. The numerical results come from the archived run. No new training run was conducted for this report.\par
+OpenAI Codex assisted with drafting, calculations, figure preparation and formatting. The waveform is illustrative. No new training run was conducted for this report.\par
 \end{document}
