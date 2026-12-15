@@ -22,6 +22,18 @@ def locked_data():
 
 
 @pytest.mark.dataset
+def test_schema_v1_archive_without_stage_labels_remains_readable(tmp_path):
+    path = tmp_path / "schema-v1.npz"
+    shutil.copyfile(ROOT / "sleep_edf_wake_data.npz", path)
+
+    data, manifest = load_dataset(path, ROOT / "configs" / "dataset.json")
+
+    assert int(data.arrays["schema_version"]) == 1
+    assert "y_stage" not in data.arrays
+    assert all("stage_counts" not in split for split in manifest["splits"].values())
+
+
+@pytest.mark.dataset
 def test_locked_splits_and_forecast_counts(locked_data):
     data, manifest = locked_data
     assert sum(split["subjects"] for split in manifest["splits"].values()) == 78
