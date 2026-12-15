@@ -52,8 +52,9 @@ def load_archive(path: str | Path, verbose: bool = True) -> EEGData:
     require(tuple(a.get("feature_names", ())) == FEATURE_NAMES, "Unexpected feature names or order.")
     require(a["schema_version"].shape == (), "Invalid archive schema version.")
     schema_version = int(a["schema_version"].item())
-    require(schema_version == 2, "Unsupported archive schema version.")
-    require("y_stage" in a, "Schema version 2 requires sleep-stage labels.")
+    require(schema_version in (1, 2), "Unsupported archive schema version.")
+    if schema_version == 2:
+        require("y_stage" in a, "Schema version 2 requires sleep-stage labels.")
 
     record_ids = a["record_id"]
     subjects = a["record_subject_id"]
@@ -114,11 +115,12 @@ def load_archive(path: str | Path, verbose: bool = True) -> EEGData:
 
     require(set(a["state_record_id"]) == set(record_ids), "State rows do not cover the manifest.")
     require(np.isin(a["y_state"], [0, 1]).all(), "State labels must be Wake=0 or Sleep=1.")
-    stage = a["y_stage"]
-    require(stage.shape == a["y_state"].shape and np.isin(stage, np.arange(N_STAGES)).all(),
-            "Sleep-stage labels must align with state rows and use Wake, N1, N2, N3, or REM.")
-    require(np.array_equal(a["y_state"], stage != 0),
-            "Binary sleep labels must agree with the detailed sleep-stage labels.")
+    if "y_stage" in a:
+        stage = a["y_stage"]
+        require(stage.shape == a["y_state"].shape and np.isin(stage, np.arange(N_STAGES)).all(),
+                "Sleep-stage labels must align with state rows and use Wake, N1, N2, N3, or REM.")
+        require(np.array_equal(a["y_state"], stage != 0),
+                "Binary sleep labels must agree with the detailed sleep-stage labels.")
     classes = forecast_targets(a)
     runs, windows = build_state_windows(a)
     validate_forecast_histories(a)
