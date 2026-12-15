@@ -40,33 +40,6 @@ class CausalEncoderLayer(nn.Module):
         return x + self.residual_dropout(self.ff(self.ff_norm(x)))
 
 
-class SleepWakeModel(nn.Module):
-    def __init__(self, dropout=0.1):
-        super().__init__()
-        width = 64
-        kernel = 3
-        self.left_padding = kernel - 1
-        self.conv = nn.Conv1d(N_FEATURES, width, kernel_size=kernel)
-        self.position = nn.Embedding(HISTORY, width)
-        self.encoder = nn.Sequential(*(CausalEncoderLayer(dropout=dropout) for _ in range(2)))
-        self.final_norm = nn.LayerNorm(width)
-        self.state_head = nn.Linear(width, 1)
-        self.forecast_head = nn.Linear(width, N_CLASSES)
-
-    def encode(self, x):
-        if x.ndim != 3 or x.shape[-1] != N_FEATURES or not 1 <= x.shape[1] <= HISTORY:
-            raise ValueError(f"Expected (batch, 1 to {HISTORY}, {N_FEATURES}) EEG features.")
-        x = F.pad(x.transpose(1, 2), (self.left_padding, 0))
-        x = F.gelu(self.conv(x)).transpose(1, 2)
-        x = x + self.position(torch.arange(x.shape[1], device=x.device))
-        return self.final_norm(self.encoder(x))
-
-    def forward(self, x):
-        embeddings = self.encode(x)
-        state_logits = self.state_head(embeddings).squeeze(-1)
-        forecast_logits = self.forecast_head(embeddings[:, -1, :])
-        return state_logits, forecast_logits
-
 
 class SleepStageClassifier(nn.Module):
     def __init__(self, dropout=0.1):
@@ -127,12 +100,7 @@ def verify_causality(model, x):
     model.eval()
     try:
         state, forecast = model(x)
-        if isinstance(model, SleepStageForecastPipeline):
-            assert state.shape == (len(x), HISTORY, N_STAGES)
-        else:
-            embeddings = model.encode(x)
-            assert embeddings.shape == (len(x), HISTORY, 64)
-            assert state.shape == (len(x), HISTORY)
+        assert state.shape == (len(x), HISTORY, N_STAGES)
         assert forecast.shape == (len(x), N_CLASSES)
         max_change = 0.0
         for cut in range(1, HISTORY):
@@ -143,13 +111,10 @@ def verify_causality(model, x):
             max_change = max(max_change, (state[:, :cut] - changed[:, :cut]).abs().max().item())
             prefix_state, prefix_forecast = model(x[:, :cut])
             torch.testing.assert_close(state[:, :cut], prefix_state, rtol=1e-5, atol=1e-5)
-            if isinstance(model, SleepStageForecastPipeline):
-                torch.testing.assert_close(model.forecaster(torch.cat((x[:, :cut],
-                                               state[:, :cut].softmax(dim=-1)), dim=-1)),
-                                           prefix_forecast, rtol=1e-5, atol=1e-5)
-            else:
-                torch.testing.assert_close(model.forecast_head(embeddings[:, cut - 1]),
-                                           prefix_forecast, rtol=1e-5, atol=1e-5)
+            torch.testing.assert_close(
+                model.forecaster(torch.cat((x[:, :cut], state[:, :cut].softmax(dim=-1)), dim=-1)),
+                prefix_forecast, rtol=1e-5, atol=1e-5,
+            )
         return max_change
     finally:
         model.train(was_training)
@@ -157,19 +122,16 @@ def verify_causality(model, x):
 
 def load_checkpoint(path: str | Path, device="cpu"):
     payload = torch.load(path, map_location="cpu", weights_only=True)
-    if payload["version"] not in {1, 2} or tuple(payload["feature_names"]) != FEATURE_NAMES:
+    if payload["version"] != 2 or tuple(payload["feature_names"]) != FEATURE_NAMES:
         raise ValueError("Unsupported checkpoint version or feature order.")
     mean = payload["feature_mean"].numpy()
     scale = payload["feature_scale"].numpy()
     if (mean.shape != (N_FEATURES,) or scale.shape != mean.shape
             or not np.isfinite(mean).all() or not np.isfinite(scale).all() or np.any(scale <= 0)):
         raise ValueError("Invalid checkpoint normalization statistics.")
-    if payload["version"] == 2:
-        if tuple(payload.get("stage_names", ())) != STAGE_NAMES:
-            raise ValueError("Unsupported sleep-stage class order.")
-        model = SleepStageForecastPipeline(dropout=payload["dropout"]).to(device)
-    else:
-        model = SleepWakeModel(dropout=payload["dropout"]).to(device)
+    if tuple(payload.get("stage_names", ())) != STAGE_NAMES:
+        raise ValueError("Unsupported sleep-stage class order.")
+    model = SleepStageForecastPipeline(dropout=payload["dropout"]).to(device)
     model.load_state_dict(payload["model_state"])
     return model.eval(), mean, scale, payload
 
@@ -184,10 +146,10 @@ def predict_window(model, mean, scale, window):
     if not np.isfinite(x).all():
         raise ValueError("Feature values are outside the supported numeric range.")
     batch = torch.as_tensor(x[None], device=next(model.parameters()).device)
-    state, forecast = model(batch)
-    probabilities = state[0].softmax(dim=-1) if isinstance(model, SleepStageForecastPipeline) else None
-    asleep = 1 - probabilities[:, 0] if probabilities is not None else state[0].sigmoid()
-    return asleep.cpu().numpy(), forecast[0].softmax(dim=-1).cpu().numpy()
+    stage_logits, forecast_logits = model(batch)
+    stage_probs = stage_logits[0].softmax(dim=-1)
+    asleep = 1 - stage_probs[:, 0]
+    return asleep.cpu().numpy(), forecast_logits[0].softmax(dim=-1).cpu().numpy()
 
 
 @torch.inference_mode()

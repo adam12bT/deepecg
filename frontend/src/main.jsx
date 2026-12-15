@@ -12,6 +12,13 @@ import './styles.css'
 const empty = { status: 'idle' }
 const pct = (value) => `${(100 * value).toFixed(1)}%`
 
+function binColor(i, total) {
+  if (i === total - 1) return '#63d9cc'
+  if (i < 3) return '#f09060'
+  if (i < 6) return '#a394ff'
+  return '#5ba4d4'
+}
+
 function clock(seconds) {
   return [Math.floor(seconds / 3600), Math.floor((seconds % 3600) / 60), seconds % 60]
     .map((number) => String(number).padStart(2, '0')).join(':')
@@ -195,9 +202,9 @@ function StageTimeline({ result, stageNames }) {
       </div>
     </div>
     <div className="stage-timeline" role="list" aria-label="Predicted sleep stages">
-      {predictions.map((stage, index) => <div key={index} className={`stage-epoch stage-${stage}`} role="listitem"
-        title={`${offset(index, predictions.length, 30)} · ${names[stage]} · ${pct(probabilities[index][stage])} confidence`}>
-        <strong>{names[stage]}</strong><span>{pct(probabilities[index][stage])}</span>
+      {predictions.map((stage, i) => <div key={i} className={`stage-epoch stage-${stage}${i === predictions.length - 1 ? ' stage-epoch--latest' : ''}`} role="listitem"
+        title={`${offset(i, predictions.length, 30)} · ${names[stage]} · ${pct(probabilities[i][stage])} confidence`}>
+        <strong>{names[stage]}</strong><span>{pct(probabilities[i][stage])}</span>
       </div>)}
     </div>
     <div className="stage-axis"><span>{offset(0, probabilities.length, 30)}</span><span>Now</span></div>
@@ -210,16 +217,17 @@ function StageTimeline({ result, stageNames }) {
 function Forecast({ result, status }) {
   const forecast = result?.forecast
   const best = forecast?.bins.reduce((left, right) => right.probability > left.probability ? right : left)
-  const mostLikely = best === forecast?.bins.at(-1) ? 'No sustained awakening within 60 minutes' : best?.interval
   return <section className="panel forecast-panel">
     <div className="panel-head"><PanelTitle icon={TimerReset} title="Awakening forecast" description="Probability by time until sustained awakening" /></div>
     {forecast ? <>
-      <div className="likely"><span>Most likely individual time bin</span><strong>{mostLikely}</strong></div>
       <div className="forecast-grid">
-        {forecast.bins.map((bin, i) => <div key={bin.interval} className={`forecast-bin${i === forecast.bins.length - 1 ? ' horizon' : ''}`}>
-          <div className="bin-label"><span>{i === forecast.bins.length - 1 ? 'No awakening within 60 min' : bin.interval}</span>
-            <strong>{pct(bin.probability)}</strong></div>
-          <div className="bin-track" aria-hidden="true"><span style={{ width: `${bin.probability * 100}%` }} /></div>
+        {forecast.bins.map((bin, i) => <div key={bin.interval} className={`forecast-bin${i === forecast.bins.length - 1 ? ' horizon' : ''}${bin === best ? ' forecast-bin--best' : ''}`}>
+          <div className="bin-label">
+            <span>{i === forecast.bins.length - 1 ? 'No awakening within 60 min' : bin.interval}</span>
+            {bin === best && <span className="best-badge">Best</span>}
+            <strong>{pct(bin.probability)}</strong>
+          </div>
+          <div className="bin-track" aria-hidden="true"><span style={{ width: `${bin.probability * 100}%`, background: binColor(i, forecast.bins.length) }} /></div>
         </div>)}
       </div>
     </> : <div className="forecast-empty"><MoonStar size={21} aria-hidden="true" />
@@ -324,7 +332,7 @@ function App() {
       <div className="dashboard">
         <aside className="sidebar">
           <section className="panel input-panel">
-            <PanelTitle icon={Waves} title="EEG input" />
+            <PanelTitle icon={Waves} title="EEG input" description="Select a recording or upload a window" />
             <div className="mode-switch" role="group" aria-label="EEG source">
               <button aria-pressed={source === 'recording'} onClick={() => setSource('recording')}><Database size={16} aria-hidden="true" />Recording</button>
               <button aria-pressed={source === 'upload'} onClick={() => setSource('upload')}><Upload size={16} aria-hidden="true" />Upload</button>
