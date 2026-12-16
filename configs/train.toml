@@ -1,5 +1,5 @@
 [training]
-seed = 495
+seed = 2
 max_epochs = 20
 patience = 5
 batch_size = 512

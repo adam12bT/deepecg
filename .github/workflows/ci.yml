@@ -18,7 +18,7 @@ jobs:
           cache: pip
           cache-dependency-path: pyproject.toml
       - run: python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.6.0
-      - run: python -m pip install '.[api,test]'
+      - run: python -m pip install '.[api,train,test]'
       - run: python -m pytest -m 'not dataset and not serving_assets'
       - uses: actions/setup-node@v6
         with:
@@ -50,7 +50,7 @@ jobs:
             pyproject.toml
             deploy/huggingface/requirements.txt
       - run: python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.6.0
-      - run: python -m pip install '.[api,test]' -r deploy/huggingface/requirements.txt
+      - run: python -m pip install '.[api,train,test]' -r deploy/huggingface/requirements.txt
       - name: Restore both private DVC objects and assemble the serving files
         env:
           HF_TOKEN: ${{ secrets.HF_DEPLOY_TOKEN }}
@@ -62,7 +62,6 @@ jobs:
           fi
           python deploy/huggingface/release.py pull-data --bucket "$SLEEPOPS_HF_BUCKET"
           python deploy/huggingface/release.py pull-model --bucket "$SLEEPOPS_HF_BUCKET"
-          python deploy/huggingface/release.py pull-stage-model --bucket "$SLEEPOPS_HF_BUCKET"
           python -m deploy.huggingface.release hydrate-serving
       - run: python -m sleepops validate --lock configs/dataset.json
       - run: python -m sleepops status

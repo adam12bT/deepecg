@@ -1,0 +1,134 @@
+{
+  "archive_sha256": "3fac6968dfe5ac9a8b4d2118f813aa48f544eea9d065b112626dff75ac068666",
+  "awakenings_within_hour": 2755,
+  "causality_max_delta": 0.0,
+  "forecast": {
+    "shared_model": {
+      "multiclass_log_loss": 1.174431573767767,
+      "within_15_auroc": 0.6253575072038372,
+      "within_15_brier": 0.13119277437276494,
+      "within_30_auroc": 0.6058740380616411,
+      "within_30_brier": 0.19622360207150152,
+      "within_60_auroc": 0.5949162930228058,
+      "within_60_brier": 0.24441729489640265,
+      "within_hour_brier": 0.24441729489640265
+    },
+    "train_class_counts": [
+      3452,
+      2323,
+      3466,
+      8203
+    ],
+    "training_class_distribution": {
+      "multiclass_log_loss": 1.199809516816567,
+      "within_15_auroc": 0.5,
+      "within_15_brier": 0.13513437403627027,
+      "within_30_auroc": 0.5,
+      "within_30_brier": 0.20259983028282608,
+      "within_60_auroc": 0.5,
+      "within_60_brier": 0.25314083173428686,
+      "within_hour_brier": 0.25314083173428686
+    }
+  },
+  "forecast_classes": [
+    "0\u201315 min",
+    "15\u201330 min",
+    "30\u201360 min",
+    "No onset <60 min"
+  ],
+  "forecast_short_history_windows": 156,
+  "forecast_windows": 5962,
+  "history_epochs": 60,
+  "recordings": 32,
+  "selected_epoch": 5,
+  "split": "validation",
+  "stages": {
+    "balanced_accuracy": 0.7638309436102249,
+    "class_counts": [
+      11523,
+      4512,
+      14396,
+      2921,
+      4847
+    ],
+    "confusion_matrix": [
+      [
+        10151,
+        946,
+        101,
+        10,
+        315
+      ],
+      [
+        661,
+        1955,
+        725,
+        22,
+        1149
+      ],
+      [
+        178,
+        1110,
+        11010,
+        647,
+        1451
+      ],
+      [
+        37,
+        2,
+        416,
+        2450,
+        16
+      ],
+      [
+        82,
+        169,
+        225,
+        2,
+        4369
+      ]
+    ],
+    "log_loss": 0.5643771290779114,
+    "macro_f1": 0.7390395938018478,
+    "names": [
+      "Wake",
+      "N1",
+      "N2",
+      "N3",
+      "REM"
+    ]
+  },
+  "state": {
+    "logistic_regression": {
+      "balanced_accuracy": 0.8459319015746207,
+      "confusion_matrix": [
+        [
+          8984,
+          2539
+        ],
+        [
+          2342,
+          24334
+        ]
+      ],
+      "macro_f1": 0.8476149931967019
+    },
+    "shared_model": {
+      "balanced_accuracy": 0.91869716531263,
+      "confusion_matrix": [
+        [
+          9994,
+          1529
+        ],
+        [
+          798,
+          25878
+        ]
+      ],
+      "macro_f1": 0.926346954067401
+    }
+  },
+  "state_epochs": 38199,
+  "state_short_history_epochs": 3580,
+  "subjects": 16
+}

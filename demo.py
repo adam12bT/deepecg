@@ -9,8 +9,8 @@ import matplotlib.pyplot as plt
 import numpy as np
 import streamlit as st
 
-from eeg_data import CLASS_LABELS, FEATURE_NAMES, HISTORY, N_CLASSES, N_FEATURES, STAGE_NAMES
-from eeg_model import SleepStageForecastPipeline, load_checkpoint, predict_with_stages, predict_window
+from eeg_data import CLASS_LABELS, EPOCH_SEC, FEATURE_NAMES, HISTORY, LIMITS_MIN, N_FEATURES, STAGE_NAMES
+from eeg_model import load_checkpoint, predict_with_stages
 
 
 ARTIFACTS = Path(__file__).resolve().parent / "artifacts"
@@ -42,24 +42,22 @@ def read_upload(file):
 
 
 def state_plot(probabilities, threshold):
-    end_times = np.arange(-4.5, 0.5, 0.5)
+    end_times = (np.arange(HISTORY) - HISTORY + 1) * EPOCH_SEC / 60
     fig, ax = plt.subplots(figsize=(8, 2.8), layout="constrained")
     colors = np.where(probabilities >= threshold, "#284e9b", "#c88229")
     ax.bar(end_times, probabilities, width=0.37, color=colors)
     ax.axhline(threshold, color="#606671", linestyle="--", label="Sleep threshold")
-    ax.set(xticks=end_times, xlabel="Minutes from prediction time · epoch end",
+    ax.set(xlabel="Minutes from prediction time · epoch end",
            ylabel="P(Asleep)", ylim=(0, 1.06))
     ax.legend(frameon=False, loc="upper left")
     return fig
 
 
-def forecast_plot(probabilities):
-    fig, ax = plt.subplots(figsize=(8, 4.2), layout="constrained")
-    bins = np.arange(N_CLASSES)
-    colors = ["#284e9b"] * (N_CLASSES - 1) + ["#7f8a96"]
-    ax.barh(bins, probabilities * 100, color=colors)
-    ax.set(yticks=bins, yticklabels=CLASS_LABELS, xlabel="Probability (%)",
-           xlim=(0, max(probabilities) * 112))
+def forecast_plot(within):
+    fig, ax = plt.subplots(figsize=(8, 2.4), layout="constrained")
+    ax.barh(np.arange(len(within)), within * 100, color="#284e9b")
+    ax.set(yticks=np.arange(len(within)), yticklabels=[f"Within {minutes} min" for minutes in LIMITS_MIN],
+           xlabel="Probability (%)", xlim=(0, 100))
     ax.invert_yaxis()
     return fig
 
@@ -117,7 +115,7 @@ def main():
         window = windows[selected]
     else:
         upload = st.file_uploader("Prepared EEG features (.npy or headerless .csv)", type=["npy", "csv"])
-        st.caption("Use 10 chronological 30-second rows. The last row ends at the prediction time.")
+        st.caption(f"Use {HISTORY} chronological {EPOCH_SEC}-second rows. The last row ends at the prediction time.")
         with st.expander("Feature column order"):
             st.code(", ".join(FEATURE_NAMES), language="text")
         if upload is None:
@@ -132,17 +130,13 @@ def main():
         if api_url:
             result = api_json(api_url, "/v1/predict", {"features": window.tolist()})
             p_state = np.asarray(result["asleep_probabilities"])
-            p_stage = np.asarray(result["stage_probabilities"]) if result["stage_probabilities"] else None
+            p_stage = np.asarray(result["stage_probabilities"])
             forecast = result["forecast"]
             p_forecast = np.asarray([row["probability"] for row in forecast["bins"]]) if forecast else None
             threshold = result["state_threshold"]
             st.caption(f"Model release {result['release_id'][:12]}")
         else:
-            if isinstance(model, SleepStageForecastPipeline):
-                p_state, p_forecast, p_stage = predict_with_stages(model, mean, scale, window)
-            else:
-                p_state, p_forecast = predict_window(model, mean, scale, window)
-                p_stage = None
+            p_state, p_forecast, p_stage = predict_with_stages(model, mean, scale, window)
             threshold = details["state_threshold"]
     except (OSError, ValueError, TypeError, KeyError) as error:
         st.error(str(error))
@@ -154,27 +148,21 @@ def main():
     fig = state_plot(p_state, threshold)
     st.pyplot(fig)
     plt.close(fig)
-    if p_stage is not None:
-        st.subheader("Predicted sleep stage")
-        st.dataframe({
-            "Relative epoch": [f"{(index - HISTORY + 1) * 0.5:g} min" for index in range(HISTORY)],
-            "Stage": [STAGE_NAMES[index] for index in p_stage.argmax(axis=1)],
-            "Confidence": [f"{row.max():.1%}" for row in p_stage],
-        }, hide_index=True, use_container_width=True)
+    st.subheader("Predicted sleep stage")
+    st.dataframe({
+        "Relative epoch": [f"{(index - HISTORY + 1) * EPOCH_SEC / 60:g} min" for index in range(HISTORY)],
+        "Stage": [STAGE_NAMES[index] for index in p_stage.argmax(axis=1)],
+        "Confidence": [f"{row.max():.1%}" for row in p_stage],
+    }, hide_index=True, use_container_width=True)
 
     if asleep:
-        most_likely = int(p_forecast.argmax())
-        if most_likely == N_CLASSES - 1:
-            st.write("Most likely outcome is no sustained awakening before 60 minutes.")
-        else:
-            low = most_likely * 5
-            st.write(f"Most likely sustained awakening in {low}–{low + 5} minutes.")
         st.subheader("Awakening forecast")
-        st.caption(f"Probability of a sustained awakening within the hour {1 - p_forecast[-1]:.1%}")
-        fig = forecast_plot(p_forecast)
+        within = p_forecast.cumsum()[:-1]
+        st.caption(f"Probability of no sustained awakening within the hour {p_forecast[-1]:.1%}")
+        fig = forecast_plot(within)
         st.pyplot(fig)
         plt.close(fig)
-        with st.expander("All 13 probabilities"):
+        with st.expander("Probability of each time range"):
             rows = ["| Time to sustained awakening | Probability |", "| --- | ---: |"]
             rows.extend(f"| {label} | {p:.2%} |" for label, p in zip(CLASS_LABELS, p_forecast))
             st.markdown("\n".join(rows))

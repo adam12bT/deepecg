@@ -6,10 +6,10 @@ import random
 
 import matplotlib.pyplot as plt
 import numpy as np
-from sklearn.metrics import balanced_accuracy_score, confusion_matrix, f1_score, log_loss
+from sklearn.metrics import balanced_accuracy_score, confusion_matrix, f1_score, log_loss, roc_auc_score
 import torch
 
-from eeg_data import CLASS_LABELS, N_CLASSES
+from eeg_data import CLASS_LABELS, LIMITS_MIN, N_CLASSES
 
 
 @dataclass(frozen=True)
@@ -55,10 +55,17 @@ def detection_metrics(y, predicted):
 
 
 def forecast_metrics(y, probabilities):
-    return {
+    metrics = {
         "multiclass_log_loss": float(log_loss(y, probabilities, labels=np.arange(N_CLASSES))),
         "within_hour_brier": float(np.mean(((1 - probabilities[:, -1]) - (y != N_CLASSES - 1)) ** 2)),
     }
+    for index, minutes in enumerate(LIMITS_MIN):
+        observed = y <= index
+        predicted = probabilities[:, :index + 1].sum(axis=1)
+        metrics[f"within_{minutes}_brier"] = float(np.mean((predicted - observed) ** 2))
+        if 0 < observed.sum() < len(observed):
+            metrics[f"within_{minutes}_auroc"] = float(roc_auc_score(observed, predicted))
+    return metrics
 
 
 def plot_forecast(probabilities, prior, true_class, record, end_seconds):

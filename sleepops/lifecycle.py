@@ -5,17 +5,16 @@ import hashlib
 import os
 from pathlib import Path
 import platform
-import shutil
 import tomllib
 
 import numpy as np
 
-from eeg_data import normalize
 from eeg_model import load_checkpoint, verify_causality
 from sleepops.dataset import load_dataset
 from sleepops.files import read_json, sha256, utc_now, write_json
 from sleepops.monitor import build_reference
 from sleepops.registry import CHECKPOINT, RELEASE_FILES, VERSION_PATTERN, load_bundle, promote, validate_bundle
+from sleepops.stage_pipeline import forecast_windows
 from sleepops.training import TrainingConfig, evaluate, fit, init_training
 
 
@@ -63,14 +62,14 @@ def score_metrics(report):
     return metrics
 
 
-def store_candidate(args, *, imported=False):
+def store_candidate(args):
     import sklearn
     import torch
 
     with args.config.open("rb") as source:
         settings = tomllib.load(source)
     config = TrainingConfig(**settings["training"])
-    if not imported and args.epochs is not None:
+    if args.epochs is not None:
         config = replace(config, max_epochs=args.epochs)
     if (min(config.max_epochs, config.patience, config.batch_size) < 1
             or not 0 <= config.dropout < 1 or config.learning_rate <= 0 or config.weight_decay < 0):
@@ -78,36 +77,25 @@ def store_candidate(args, *, imported=False):
     data, manifest = load_dataset(args.archive, args.lock)
     archive_hash = manifest["archive_sha256"]
     source_hash = source_fingerprint()
-    origin = "imported_cs495_checkpoint" if imported else "sleepops_training"
+    origin = "sleepops_training"
     mlflow = configure_tracking(args.runtime, settings["tracking"]["experiment"])
-    with mlflow.start_run(run_name="cs495-import" if imported else "cnn-transformer", tags={
+    with mlflow.start_run(run_name="stage-aware", tags={
         "dataset_sha256": archive_hash, "source_sha256": source_hash, "origin": origin,
     }) as run:
         run_id = run.info.run_id
         output = args.runtime / "runs" / run_id
         output.mkdir(parents=True)
         checkpoint = output / CHECKPOINT
-        if imported:
-            original = read_json(args.artifacts / "training_log.json")
-            if original["archive_sha256"] != archive_hash:
-                raise ValueError("Imported training log belongs to a different archive.")
-            shutil.copyfile(args.artifacts / CHECKPOINT, checkpoint)
-            write_json(output / "training_log.json", original)
-            device = init_training(original["config"]["seed"], args.device)
-            training_log = original
-            for row in original["history"]:
-                log_epoch(mlflow, row)
-        else:
-            file, device, training_log = fit(data, args.archive, output, config, args.device,
-                                             on_epoch=lambda row: log_epoch(mlflow, row))
-            assert file == checkpoint
+        file, device, training_log = fit(data, args.archive, output, config, args.device,
+                                         on_epoch=lambda row: log_epoch(mlflow, row))
+        assert file == checkpoint
 
         model, mean, std, payload = load_checkpoint(checkpoint, device)
         if (payload["archive_sha256"] != archive_hash or payload["best_epoch"] != training_log["best_epoch"]
                 or payload["validation_score"] != training_log["best_validation_mean"]):
             raise ValueError("Checkpoint, dataset, and training log disagree.")
-        for_split = data.arrays["forecast_split"] == "validation"
-        samples = normalize(data.arrays["X_forecast"][for_split][:3], mean, std)
+        windows, last, _ = forecast_windows(data, "validation", mean, std)
+        samples = windows[last == windows.shape[1] - 1][:3]
         causal_delta = verify_causality(model, torch.from_numpy(samples).to(device))
         validation = evaluate(data, checkpoint, output, device, split="validation")
         validation["causality_max_delta"] = causal_delta
@@ -119,7 +107,7 @@ def store_candidate(args, *, imported=False):
                     "file_sha256": {name: sha256(output / name) for name in RELEASE_FILES if name != "metadata.json"}}
         write_json(output / "metadata.json", metadata)
         validate_bundle(output)
-        mlflow.log_params({**(training_log["config"] if imported else asdict(config)),
+        mlflow.log_params({**asdict(config),
                            "selected_epoch": payload["best_epoch"], "training_hardware": training_log["hardware"],
                            "training_torch_version": training_log["torch_version"],
                            "evaluation_device": str(device), "python": platform.python_version(),

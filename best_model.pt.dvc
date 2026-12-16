@@ -1,5 +1,5 @@
 outs:
-- md5: b01a50c855d8df2265400e38883effc7
-  size: 296485
+- md5: 6b4fc228b3b90e83b35a17e7a2fc2ea0
+  size: 617206
   hash: md5
   path: best_model.pt

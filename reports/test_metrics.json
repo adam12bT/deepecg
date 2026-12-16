@@ -1,57 +1,115 @@
 {
-  "archive_sha256": "dc45111d5cfd127e93fb7c4a960603b1305c2af9457c04e8092bd3bdce88307c",
+  "archive_sha256": "3fac6968dfe5ac9a8b4d2118f813aa48f544eea9d065b112626dff75ac068666",
   "awakenings_within_hour": 3026,
   "forecast": {
     "shared_model": {
-      "multiclass_log_loss": 1.8071682380558154,
-      "within_hour_brier": 0.23070324170004378
+      "multiclass_log_loss": 1.157752991172912,
+      "within_15_auroc": 0.6563065233185865,
+      "within_15_brier": 0.1391003648815077,
+      "within_30_auroc": 0.6697450344786938,
+      "within_30_brier": 0.19501272279390255,
+      "within_60_auroc": 0.6727883153826862,
+      "within_60_brier": 0.22893471634390544,
+      "within_hour_brier": 0.22893471634390544
     },
+    "train_class_counts": [
+      3452,
+      2323,
+      3466,
+      8203
+    ],
     "training_class_distribution": {
-      "multiclass_log_loss": 1.8551361457459985,
+      "multiclass_log_loss": 1.213437256603712,
+      "within_15_auroc": 0.5,
+      "within_15_brier": 0.14604997680536277,
+      "within_30_auroc": 0.5,
+      "within_30_brier": 0.21046038538194892,
+      "within_60_auroc": 0.5,
+      "within_60_brier": 0.2523482794415555,
       "within_hour_brier": 0.2523482794415555
     }
   },
-  "forecast_train_class_counts": [
-    1376,
-    1087,
-    989,
-    832,
-    787,
-    704,
-    679,
-    623,
-    593,
-    551,
-    535,
-    485,
-    8203
+  "forecast_classes": [
+    "0\u201315 min",
+    "15\u201330 min",
+    "30\u201360 min",
+    "No onset <60 min"
   ],
+  "forecast_short_history_windows": 126,
   "forecast_windows": 6365,
+  "history_epochs": 60,
   "plot_example": {
-    "observed_class": 12,
+    "observed_class": 3,
     "observed_minutes": 60.0,
     "probabilities": [
-      0.03264797917919004,
-      0.034315220049453955,
-      0.02908531986278941,
-      0.027721301149149686,
-      0.03308092570070522,
-      0.025723749946267034,
-      0.027290951244242634,
-      0.03439700850328029,
-      0.03378698916326755,
-      0.019576668629692793,
-      0.029279086869186975,
-      0.021419146707313694,
-      0.6516756529954607
+      0.07312488348425573,
+      0.0838384717409595,
+      0.19417015802577373,
+      0.648866486749011
     ],
     "record_id": "SC4071",
     "window_end_sec": 40830
   },
   "recordings": 32,
-  "run_id": "bcade40f7b96403fbf096748da70e173",
-  "selected_epoch": 4,
+  "run_id": "2903c9f2ad6741e081d41791938f83df",
+  "selected_epoch": 5,
   "split": "test",
+  "stages": {
+    "balanced_accuracy": 0.763013914889451,
+    "class_counts": [
+      13337,
+      4335,
+      14204,
+      3176,
+      5408
+    ],
+    "confusion_matrix": [
+      [
+        11829,
+        980,
+        183,
+        101,
+        244
+      ],
+      [
+        784,
+        1889,
+        870,
+        35,
+        757
+      ],
+      [
+        119,
+        1043,
+        11781,
+        698,
+        563
+      ],
+      [
+        8,
+        3,
+        626,
+        2539,
+        0
+      ],
+      [
+        71,
+        322,
+        345,
+        0,
+        4670
+      ]
+    ],
+    "log_loss": 0.49515876173973083,
+    "macro_f1": 0.7528785854355784,
+    "names": [
+      "Wake",
+      "N1",
+      "N2",
+      "N3",
+      "REM"
+    ]
+  },
   "state": {
     "logistic_regression": {
       "balanced_accuracy": 0.8564727987050547,
@@ -68,22 +126,22 @@
       "macro_f1": 0.8579278612330394
     },
     "shared_model": {
-      "balanced_accuracy": 0.8919602053578612,
+      "balanced_accuracy": 0.9196872447290798,
       "confusion_matrix": [
         [
-          10850,
-          2487
+          11595,
+          1742
         ],
         [
-          803,
-          26320
+          814,
+          26309
         ]
       ],
-      "macro_f1": 0.9047619047619048
+      "macro_f1": 0.9271981370992355
     }
   },
   "state_epochs": 40460,
-  "state_short_history_epochs": 414,
+  "state_short_history_epochs": 2692,
   "state_threshold": 0.5,
   "subjects": 16
 }

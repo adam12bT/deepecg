@@ -18,10 +18,9 @@ from uuid import uuid4
 ROOT = Path(__file__).resolve().parents[2]
 ARCHIVE = "sleep_edf_wake_data.npz"
 MODEL = "best_model.pt"
-STAGE_MODEL = "stage_aware_model.pt"
 MODEL_LOCK = Path("configs/best_model.json")
-STAGE_MODEL_LOCK = Path("configs/stage_aware_model.json")
 ASSETS = (ARCHIVE, MODEL)
+CHECKPOINT_EXCEPTION = "!/registry/releases/*/best_checkpoint.pt"
 REMOTE = "hf-bucket"
 PREFIX = "dvc-store"
 DATASET_PREFIX = "dataset-versions"
@@ -50,20 +49,6 @@ def verify_archive(path):
 def verify_asset(asset, path):
     if asset == ARCHIVE:
         verify_archive(path)
-        return
-    if asset == STAGE_MODEL:
-        manifest = json.loads((ROOT / STAGE_MODEL_LOCK).read_text(encoding="utf-8"))
-        if (manifest.get("file") != STAGE_MODEL or path.stat().st_size != manifest.get("bytes")
-                or sha256(path) != manifest.get("checkpoint_sha256")):
-            raise ValueError(f"{path.name} does not match the stage-aware model lock.")
-        if str(ROOT) not in sys.path:
-            sys.path.insert(0, str(ROOT))
-        from eeg_model import load_checkpoint
-
-        _, _, _, payload = load_checkpoint(path)
-        if (payload.get("version") != 2
-                or payload.get("archive_sha256") != manifest.get("archive_sha256")):
-            raise ValueError("The stage-aware checkpoint does not match its model lock.")
         return
     manifest = json.loads((ROOT / MODEL_LOCK).read_text(encoding="utf-8"))
     if path.stat().st_size != manifest["bytes"] or sha256(path) != manifest["checkpoint_sha256"]:
@@ -124,20 +109,13 @@ def asset_source(asset):
 
 def build_manifest():
     pinned = json.loads((ROOT / MODEL_LOCK).read_text(encoding="utf-8"))
-    stage = json.loads((ROOT / STAGE_MODEL_LOCK).read_text(encoding="utf-8"))
     active = json.loads((ROOT / "registry/champion.json").read_text(encoding="utf-8"))["release_id"]
     dataset = json.loads((ROOT / "configs/dataset.json").read_text(encoding="utf-8"))
     if pinned["release_id"] != active or pinned["archive_sha256"] != dataset["archive_sha256"]:
         raise ValueError("Run pin-model to match the DVC model lock to the active release and dataset.")
-    if (stage.get("file") != STAGE_MODEL
-            or not re.fullmatch(r"[a-f0-9]{64}", stage.get("archive_sha256", ""))
-            or not re.fullmatch(r"[a-f0-9]{64}", stage.get("checkpoint_sha256", ""))
-            or not re.fullmatch(r"[a-f0-9]{32}", stage.get("run_id", ""))):
-        raise ValueError("The experimental stage-preview lock must match this dataset and include a checkpoint.")
     verify_asset(MODEL, release_checkpoint(active))
     return {"build_id": uuid4().hex, "source_revision": os.getenv("GITHUB_SHA"), "release_id": active,
-            "archive_sha256": pinned["archive_sha256"], "checkpoint_sha256": pinned["checkpoint_sha256"],
-            "stage_preview_model_id": stage["run_id"], "stage_preview_sha256": stage["checkpoint_sha256"]}
+            "archive_sha256": pinned["archive_sha256"], "checkpoint_sha256": pinned["checkpoint_sha256"]}
 
 
 def run_dvc(repo, *arguments):
@@ -242,7 +220,7 @@ def hydrate_serving():
     """Rebuild serving files in a checkout restored from the private DVC remote."""
     import numpy as np
 
-    from eeg_data import FEATURE_NAMES, load_archive
+    from eeg_data import FEATURE_NAMES, HISTORY, evaluation_histories, load_archive
 
     lock = json.loads((ROOT / MODEL_LOCK).read_text(encoding="utf-8"))
     active = json.loads((ROOT / "registry/champion.json").read_text(encoding="utf-8"))["release_id"]
@@ -258,7 +236,8 @@ def hydrate_serving():
 
     data = load_archive(archive, verbose=False)
     a = data.arrays
-    windows = data.state_windows["test"]
+    histories, last, _ = evaluation_histories(data, "test")
+    windows = histories[last == HISTORY - 1]
     records = a["state_record_id"][windows[:, -1]]
     choices = np.concatenate([windows[records == record][::2] for record in sorted(set(records))[:3]])
     end_rows = choices[:, -1]
@@ -277,14 +256,11 @@ def stage(output, build=None, *, github_source=False):
     files = [Path(name) for name in (
         "README.md", "MLOPS.md", "HUGGING_FACE.md", "Dockerfile", "compose.yaml", "pyproject.toml",
         "requirements.txt", "eeg_data.py", "eeg_model.py", "demo.py", ".gitignore", ".dockerignore",
-        "Sleep_Wake_Training_Colab.ipynb", "Sleep_EDF_Wake_Up_Prediction_Colab.ipynb",
+        "Sleep_EDF_Wake_Up_Prediction_Colab.ipynb",
         "Sleep_Stage_Awakening_Training_Colab.ipynb",
         *(f"{asset}.dvc" for asset in ASSETS),
         ".dvc/config", ".dvc/.gitignore", "deploy/huggingface/aws-config",
-        f"{STAGE_MODEL}.dvc", str(STAGE_MODEL_LOCK),
     )]
-    if (ROOT / STAGE_MODEL).is_file():
-        files.append(Path(STAGE_MODEL))
     for directory in (".github", "configs", "deploy", "sleepops", "registry", "reports", "tests", "artifacts"):
         files.extend(path.relative_to(ROOT) for path in (ROOT / directory).rglob("*")
                      if path.is_file() and path.suffix in {".py", ".yml", ".yaml", ".json", ".toml", ".pt",
@@ -306,15 +282,12 @@ def stage(output, build=None, *, github_source=False):
             target.write_text(json.dumps(notebook, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
         else:
             shutil.copyfile(ROOT / relative, target)
-    if (output / STAGE_MODEL).is_file():
-        # The Hugging Face Hub applies .gitignore rules to newly-added files,
-        # even for explicit commit operations. Keep weights ignored by default
-        # while allowing this locked, deliberately bundled preview checkpoint.
+    if not github_source:
+        # The Hub applies .gitignore to newly added files, even in explicit commits.
+        # Keep weights ignored by default but allow the release checkpoints the app loads.
         ignore_path = output / ".gitignore"
-        ignore_text = ignore_path.read_text(encoding="utf-8")
-        exception = f"!/{STAGE_MODEL}"
-        if exception not in ignore_text.splitlines():
-            ignore_path.write_text(ignore_text.rstrip() + "\n" + exception + "\n", encoding="utf-8")
+        ignore_path.write_text(ignore_path.read_text(encoding="utf-8").rstrip() + "\n" + CHECKPOINT_EXCEPTION + "\n",
+                               encoding="utf-8")
     if build is not None:
         (output / "deploy/huggingface/build.json").write_text(json.dumps(build, indent=2) + "\n", encoding="utf-8")
     print(f"Staged {sum(path.is_file() for path in output.rglob('*'))} project files at {output}", flush=True)
@@ -369,23 +342,23 @@ def publish_space(api, repo_id, staged, profile, expected_head, *, reuse_existin
     if reuse_existing:
         additions = {file.relative_to(staged).as_posix(): file for file in staged.rglob("*") if file.is_file()}
         old_files = set(api.list_repo_files(repo_id, repo_type="space", revision=current_head))
-        if STAGE_MODEL in additions and ".gitignore" in old_files:
+        if ".gitignore" in additions and ".gitignore" in old_files:
             from huggingface_hub import hf_hub_download
 
             current_ignore = Path(hf_hub_download(repo_id=repo_id, filename=".gitignore", repo_type="space",
                                                   revision=current_head)).read_text(encoding="utf-8")
-            exception = f"!/{STAGE_MODEL}"
-            if exception not in current_ignore.splitlines():
+            if (CHECKPOINT_EXCEPTION in additions[".gitignore"].read_text(encoding="utf-8").splitlines()
+                    and CHECKPOINT_EXCEPTION not in current_ignore.splitlines()):
                 # Hugging Face applies the current ignore file before adding files.
                 # Commit the exception first so the subsequent checkpoint upload is accepted.
                 ignore_commit = api.create_commit(
                     repo_id,
                     [CommitOperationAdd(path_in_repo=".gitignore", path_or_fileobj=additions[".gitignore"])],
                     repo_type="space", parent_commit=current_head,
-                    commit_message="Allow the locked experimental stage-preview checkpoint",
+                    commit_message="Allow release checkpoints in the Space",
                 )
                 current_head = ignore_commit.oid
-                print("Enabled the locked stage-preview checkpoint in the Space allowlist", flush=True)
+                print("Enabled release checkpoints in the Space allowlist", flush=True)
         operations = [CommitOperationAdd(path_in_repo=name, path_or_fileobj=file) for name, file in additions.items()]
         operations.extend(CommitOperationDelete(path_in_repo=name, is_folder=False)
                           for name in sorted(old_files - additions.keys() - {".gitattributes"}))
@@ -410,31 +383,32 @@ def space_host(info):
 
 
 def deployed_build_is_healthy(client, host, build):
+    from eeg_data import CLASS_LABELS, HISTORY, N_FEATURES, N_STAGES
+
     model = client.get(host + "/api/model")
     if model.status_code != 200:
         return False
     details = model.json()
-    tracked = ("build_id", "release_id", "archive_sha256", "checkpoint_sha256",
-               "stage_preview_model_id", "stage_preview_sha256")
+    tracked = ("build_id", "release_id", "archive_sha256", "checkpoint_sha256")
     if any(details.get(key) != build[key] for key in tracked):
         return False
     frontend = client.get(host + "/")
     if frontend.status_code != 200 or 'content="sleepops-react"' not in frontend.text:
         return False
-    response = client.post(host + "/api/v1/predict", json={"features": [[0.1] * 11 for _ in range(10)]})
+    response = client.post(host + "/api/v1/predict", json={"features": [[0.1] * N_FEATURES for _ in range(HISTORY)]})
     if response.status_code != 200:
         return False
     prediction = response.json()
-    if prediction.get("release_id") != build["release_id"] or len(prediction.get("asleep_probabilities", [])) != 10:
+    if prediction.get("release_id") != build["release_id"] or len(prediction.get("asleep_probabilities", [])) != HISTORY:
         return False
-    stage_probabilities = prediction.get("stage_preview_probabilities", [])
-    if (prediction.get("stage_preview_model_id") != build["stage_preview_model_id"]
-            or len(stage_probabilities) != 10 or any(len(row) != 5 for row in stage_probabilities)):
+    stages = prediction.get("stage_probabilities", [])
+    if len(stages) != HISTORY or any(len(row) != N_STAGES for row in stages):
         return False
     forecast = prediction.get("forecast")
     if prediction.get("state") == "awake":
         return forecast is None
-    return prediction.get("state") == "asleep" and isinstance(forecast, dict) and len(forecast.get("bins", [])) == 13
+    return (prediction.get("state") == "asleep" and isinstance(forecast, dict)
+            and [item.get("interval") for item in forecast.get("bins", [])] == list(CLASS_LABELS))
 
 
 def wait_for_deployment(api, repo_id, build, wait_seconds, expected_private=True):
@@ -500,8 +474,7 @@ def main():
     status = actions.add_parser("space-status")
     status.add_argument("--space")
     status.add_argument("--wait-seconds", type=int, default=0)
-    for name in ("publish-data", "pull-data", "publish-model", "pull-model", "publish-stage-model",
-                 "pull-stage-model", "publish-space", "deploy"):
+    for name in ("publish-data", "pull-data", "publish-model", "pull-model", "publish-space", "deploy"):
         action = actions.add_parser(name)
         if name != "publish-space":
             action.add_argument("--bucket")
@@ -553,14 +526,11 @@ def main():
                 expected_private = target.private if target is not None and not args.make_private else True
             if args.action == "deploy":
                 publish_assets(api, bucket_id, ASSETS)
-                pull_assets(api, bucket_id, (STAGE_MODEL,))
-                verify_asset(STAGE_MODEL, ROOT / STAGE_MODEL)
-            elif args.action in {"publish-data", "publish-model", "publish-stage-model"}:
-                asset = {"publish-data": ARCHIVE, "publish-model": MODEL,
-                         "publish-stage-model": STAGE_MODEL}[args.action]
+            elif args.action in {"publish-data", "publish-model"}:
+                asset = {"publish-data": ARCHIVE, "publish-model": MODEL}[args.action]
                 publish_assets(api, bucket_id, (asset,))
-            elif args.action in {"pull-data", "pull-model", "pull-stage-model"}:
-                asset = {"pull-data": ARCHIVE, "pull-model": MODEL, "pull-stage-model": STAGE_MODEL}[args.action]
+            elif args.action in {"pull-data", "pull-model"}:
+                asset = {"pull-data": ARCHIVE, "pull-model": MODEL}[args.action]
                 pull_assets(api, bucket_id, (asset,))
             if args.action in {"publish-space", "deploy"}:
                 work = ROOT / ".work"
@@ -569,9 +539,10 @@ def main():
                     revision = publish_space(api, repo_id, stage(workspace, build=build), profile, expected_head,
                                              **options)
                 if args.action == "deploy":
-                    remote = Path(api.hf_hub_download(repo_id, STAGE_MODEL, repo_type="space", revision=revision))
-                    if sha256(remote) != sha256(ROOT / STAGE_MODEL):
-                        raise RuntimeError("The deployed stage-preview checkpoint failed its checksum check.")
+                    checkpoint = release_checkpoint(build["release_id"]).relative_to(ROOT).as_posix()
+                    remote = Path(api.hf_hub_download(repo_id, checkpoint, repo_type="space", revision=revision))
+                    if sha256(remote) != build["checkpoint_sha256"]:
+                        raise RuntimeError("The deployed release checkpoint failed its checksum check.")
                 if args.wait_seconds:
                     wait_for_deployment(api, repo_id, build, args.wait_seconds, expected_private=expected_private)
     except (ValueError, OSError, KeyError, RuntimeError, subprocess.CalledProcessError) as error:

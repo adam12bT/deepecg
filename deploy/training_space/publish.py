@@ -9,15 +9,15 @@ from huggingface_hub import HfApi, SpaceHardware, Volume
 from huggingface_hub.errors import RepositoryNotFoundError
 from huggingface_hub.utils import validate_repo_id
 
-from deploy.huggingface.release import (ARCHIVE, DATASET_PREFIX, PREFIX, ROOT, STAGE_MODEL, STAGE_MODEL_LOCK,
-                                        checked_repo_id, publish_space, space_target)
+from deploy.huggingface.release import (ARCHIVE, DATASET_PREFIX, PREFIX, ROOT, checked_repo_id,
+                                        publish_space, space_target)
 
 
 APP = "deploy/training_space/app.py"
 SOURCE_FILES = (APP, "deploy/training_space/models.py", "deploy/training_space/datasets.py",
                 "deploy/huggingface/cloud_train.py", "deploy/huggingface/release.py",
                 "eeg_data.py", "eeg_model.py", "configs/dataset.json", "configs/train.toml",
-                "configs/promotion.json", str(STAGE_MODEL_LOCK), f"{ARCHIVE}.dvc", f"{STAGE_MODEL}.dvc")
+                "configs/promotion.json", f"{ARCHIVE}.dvc")
 REACT_FILES = ("deploy/training_space/web.py", "deploy/training_space/promotion.py",
                "frontend/package.json", "frontend/package-lock.json",
                "frontend/vite.admin.config.js", "frontend/admin/index.html", "frontend/admin/main.jsx",

@@ -5,7 +5,7 @@ from pathlib import Path
 
 import numpy as np
 
-from eeg_data import FEATURE_NAMES, N_CLASSES, N_STAGES, SPLITS, load_archive
+from eeg_data import FEATURE_NAMES, N_BINS, N_STAGES, SPLITS, load_archive
 from sleepops.files import read_json, sha256
 
 
@@ -31,7 +31,7 @@ def load_dataset(archive, lock=None):
             "subject_ids_sha256": hashlib.sha256("\n".join(subjects).encode()).hexdigest(),
             "state_epoch_counts": np.bincount(a["y_state"][state], minlength=2).tolist(),
             "state_windows": len(data.state_windows[split]),
-            "forecast_class_counts": np.bincount(data.forecast_classes[forecast], minlength=N_CLASSES).tolist(),
+            "forecast_class_counts": np.bincount(data.forecast_bins[forecast], minlength=N_BINS).tolist(),
         }
         if "y_stage" in a:
             manifest["splits"][split]["stage_counts"] = np.bincount(a["y_stage"][state], minlength=N_STAGES).tolist()

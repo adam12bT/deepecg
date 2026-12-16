@@ -149,7 +149,7 @@ tbody th { font-weight: 560; }
 .behavior-epoch.stage-3 { background: #2b2337; border-color: #594476; }
 .behavior-epoch.stage-4 { background: #342c1f; border-color: #705935; }
 .behavior-forecast { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 18px; }
-.behavior-bin { display: grid; grid-template-columns: minmax(95px, 1fr) minmax(35px, 2fr) 48px; align-items: center; gap: 8px; color: #c8d3e1; font-size: .85rem; }
+.behavior-bin { display: grid; grid-template-columns: minmax(135px, 1fr) minmax(35px, 2fr) 48px; align-items: center; gap: 8px; color: #c8d3e1; font-size: .85rem; }
 .behavior-bin > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .behavior-bin > div { height: 7px; overflow: hidden; border-radius: 8px; background: #283342; }
 .behavior-bin > div i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #6ca7e7, #c6ef8a); }

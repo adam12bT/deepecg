@@ -18,7 +18,7 @@ import numpy as np
 from numpy.lib import format as npy
 
 from deploy.huggingface.release import ARCHIVE, DATASET_PREFIX, object_key
-from eeg_data import CLASS_LABELS, EPOCH_SEC, FEATURE_NAMES, SPLITS, require
+from eeg_data import BIN_LABELS, EPOCH_SEC, FEATURE_NAMES, SPLITS, require
 from sleepops.dataset import load_dataset
 from sleepops.files import read_json, sha256, utc_now, write_json
 
@@ -285,16 +285,22 @@ class DatasetStore:
     def load(self, key):
         return load_dataset(*self.location(key))
 
-    def anchor(self, archive_hash):
+    def root(self):
+        """Archive that fixed the held-out cohorts, even if the base archive was later relabelled."""
         base = read_json(self.base_lock)["archive_sha256"]
-        if archive_hash == base:
-            return base
+        marker = self.versions / "releases" / base / "version.json"
+        return read_json(marker)["heldOutAnchor"] if marker.is_file() else base
+
+    def anchor(self, archive_hash):
+        root = self.root()
+        if archive_hash in {root, read_json(self.base_lock)["archive_sha256"]}:
+            return root
         if SHA256.fullmatch(archive_hash):
             directory = self.versions / "releases" / archive_hash
             if (directory / "version.json").is_file():
                 info = read_json(directory / "version.json")
-                if info["id"] == archive_hash and info["heldOutAnchor"] == base:
-                    return base
+                if info["id"] == archive_hash and info["heldOutAnchor"] == root:
+                    return root
         return None
 
     def summary(self, key):
@@ -385,7 +391,7 @@ class DatasetStore:
             (work / pointer).write_text(f"outs:\n- md5: {digest}\n  size: {manifest['bytes']}\n"
                                         f"  hash: md5\n  path: {ARCHIVE}\n", encoding="utf-8")
             write_json(work / "version.json", {"id": key, "name": name, "parent": parent, "createdAt": utc_now(),
-                       "added": added, "md5": digest, "heldOutAnchor": read_json(self.base_lock)["archive_sha256"]})
+                       "added": added, "md5": digest, "heldOutAnchor": self.root()})
             for file in ("dataset.json", pointer, "version.json"):
                 shutil.copyfile(work / file, release / file)
             return self.summary(key)
@@ -403,7 +409,7 @@ class DatasetStore:
 
 
 def chart_metadata():
-    return {"features": FEATURE_NAMES, "forecastLabels": CLASS_LABELS,
+    return {"features": FEATURE_NAMES, "forecastLabels": BIN_LABELS,
             "stageNames": ("Wake", "N1", "N2", "N3", "REM"),
             "splits": SPLITS, "maxUploadBytes": MAX_UPLOAD,
             "previewEpochs": PREVIEW_EPOCHS}
