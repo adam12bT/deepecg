@@ -150,12 +150,14 @@ def comparison(left, right, split, anchor=None):
     cohort_right = right.dataset["splits"][split]
     same_cohort = same_source and all(cohort_left.get(key) == cohort_right.get(key) for key in fields)
     comparable = bool(a and b and same_cohort and all(
-        a[name] == b[name] for name in ("subjects", "state_epochs", "forecast_windows")))
+        a.get(name) == b.get(name) for name in ("subjects", "state_epochs", "forecast_windows", "forecast_classes")))
     if comparable:
         message = f"Same {split} split with {a['subjects']} subjects. Difference is B minus A."
     elif not a or not b:
         missing = " and ".join(label for label, report in (("A", a), ("B", b)) if not report)
         message = f"Evaluation report unavailable for model {missing}."
+    elif a.get("forecast_classes") != b.get("forecast_classes"):
+        message = "These models forecast different outcomes, so their forecast losses are not comparable."
     else:
         message = "Different datasets or evaluation cohorts. Compare the individual scores in context."
 
@@ -184,21 +186,18 @@ def check_checkpoint(version):
 
     from eeg_data import STAGE_NAMES
     from eeg_model import (
-        HISTORY, N_CLASSES, N_FEATURES, SleepStageForecastPipeline, predict_window, predict_with_stages,
-        verify_causality,
+        HISTORY, N_CLASSES, N_FEATURES, predict_with_stages, verify_causality,
     )
     from sleepops.registry import load_bundle
 
     torch.set_num_threads(1)
     model, mean, scale, payload, _, _ = load_bundle(version.path)
-    state, forecast = predict_window(model, mean, scale, np.tile(mean, (HISTORY, 1)))
+    state, forecast, stages = predict_with_stages(model, mean, scale, np.tile(mean, (HISTORY, 1)))
     if (state.shape != (HISTORY,) or forecast.shape != (N_CLASSES,) or not np.isfinite(state).all()
             or not np.isfinite(forecast).all() or not np.isclose(forecast.sum(), 1.0)):
         raise ValueError("Unexpected inference output.")
-    if isinstance(model, SleepStageForecastPipeline):
-        _, _, stages = predict_with_stages(model, mean, scale, np.tile(mean, (HISTORY, 1)))
-        if stages.shape != (HISTORY, len(STAGE_NAMES)) or not np.isfinite(stages).all():
-            raise ValueError("Unexpected sleep-stage output.")
+    if stages.shape != (HISTORY, len(STAGE_NAMES)) or not np.isfinite(stages).all():
+        raise ValueError("Unexpected sleep-stage output.")
     delta = verify_causality(model, torch.zeros(1, HISTORY, N_FEATURES))
     return (f"**Check passed for {version.label}.** Checksums and normalization verified. "
             f"CPU inference returned {len(state)} sleep probabilities and {len(forecast)} forecast probabilities. "

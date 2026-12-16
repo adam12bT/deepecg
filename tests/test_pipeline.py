@@ -4,11 +4,12 @@ import shutil
 import numpy as np
 import pytest
 
-from eeg_data import load_archive
+from eeg_data import HISTORY, evaluation_histories, forecast_histories, load_archive
 from sleepops.dataset import load_dataset
 from sleepops.files import read_json, write_json
 from sleepops.monitor import DriftMonitor, build_reference
 from sleepops.registry import activate, champion, check_quality, promote, validate_bundle
+from sleepops.training import TrainingConfig, fit
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -22,15 +23,16 @@ def locked_data():
 
 
 @pytest.mark.dataset
-def test_schema_v1_archive_without_stage_labels_remains_readable(tmp_path):
+def test_unlabelled_archive_can_be_read_but_not_trained(tmp_path, locked_data):
+    arrays = {key: value for key, value in locked_data[0].arrays.items() if key != "y_stage"}
     path = tmp_path / "schema-v1.npz"
-    shutil.copyfile(ROOT / "sleep_edf_wake_data.npz", path)
+    np.savez_compressed(path, **{**arrays, "schema_version": np.asarray(1)})
 
-    data, manifest = load_dataset(path, ROOT / "configs" / "dataset.json")
+    data, manifest = load_dataset(path)
 
-    assert int(data.arrays["schema_version"]) == 1
-    assert "y_stage" not in data.arrays
     assert all("stage_counts" not in split for split in manifest["splits"].values())
+    with pytest.raises(ValueError, match="only binary sleep labels"):
+        fit(data, path, tmp_path / "run", TrainingConfig(max_epochs=1), "cpu")
 
 
 @pytest.mark.dataset
@@ -40,7 +42,27 @@ def test_locked_splits_and_forecast_counts(locked_data):
     assert sum(split["recordings"] for split in manifest["splits"].values()) == 153
     assert manifest["splits"]["test"]["state_epoch_counts"] == [13337, 27123]
     assert sum(manifest["splits"]["test"]["forecast_class_counts"]) == 6365
-    assert np.all(data.forecast_classes[data.arrays["forecast_wake_onset_sec"] == -1] == 12)
+    assert manifest["splits"]["test"]["stage_counts"] == [13337, 4335, 14204, 3176, 5408]
+    no_onset = data.arrays["forecast_wake_onset_sec"] == -1
+    assert np.all(data.forecast_bins[no_onset] == 12) and np.all(data.forecast_classes[no_onset] == 3)
+    minutes = data.arrays["y_forecast_min"]
+    for index, limit in enumerate((15, 30, 60)):
+        np.testing.assert_array_equal(data.forecast_classes <= index, ~no_onset & (minutes < limit))
+
+
+@pytest.mark.dataset
+def test_long_histories_are_contiguous_and_extend_the_archived_windows(locked_data):
+    a = locked_data[0].arrays
+    _, last, rows = evaluation_histories(locked_data[0], "test")
+    assert len(rows) == 40460 and last.max() == HISTORY - 1
+    indices, last, rows = forecast_histories(locked_data[0], "test")
+    np.testing.assert_array_equal(rows, np.flatnonzero(a["forecast_split"] == "test"))
+    for history, end, row in list(zip(indices, last, rows))[::97]:
+        history = history[:end + 1]
+        assert set(a["state_record_id"][history]) == {a["forecast_record_id"][row]}
+        assert np.all(np.diff(a["state_epoch_end_sec"][history]) == 30)
+        assert a["state_epoch_end_sec"][history[-1]] == a["forecast_epoch_end_sec"][row]
+        np.testing.assert_allclose(a["X_state"][history[-10:]], a["X_forecast"][row], rtol=1e-6)
 
 
 @pytest.mark.dataset
@@ -86,16 +108,16 @@ def test_feature_drift_is_aggregate_and_requires_enough_windows(locked_data):
     train = data.arrays["state_split"] == "train"
     assert all(sum(row["counts"]) == int(train.sum()) for row in reference["features"])
     monitor = DriftMonitor(reference, minimum_windows=100)
-    windows = np.random.default_rng(0).choice(data.arrays["X_state"][train], (100, 10))
+    windows = np.random.default_rng(0).choice(data.arrays["X_state"][train], (100, HISTORY))
     for window in windows[:-1]:
         monitor.observe(window)
     assert monitor.snapshot()["features"][0]["psi"] is None
     monitor.observe(windows[-1])
     assert not any(feature["alert"] for feature in monitor.snapshot()["features"])
     for _ in windows:
-        monitor.observe(np.full((10, 11), 1e3))
+        monitor.observe(np.full((HISTORY, 11), 1e3))
     report = monitor.snapshot()
-    assert report["windows"] == 200 and report["epoch_observations"] == 2000
+    assert report["windows"] == 200 and report["epoch_observations"] == 200 * HISTORY
     assert all(feature["alert"] for feature in report["features"])
 
 

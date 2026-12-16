@@ -1,6 +1,6 @@
 {
-  "archive_sha256": "dc45111d5cfd127e93fb7c4a960603b1305c2af9457c04e8092bd3bdce88307c",
-  "bytes": 13245587,
+  "archive_sha256": "3fac6968dfe5ac9a8b4d2118f813aa48f544eea9d065b112626dff75ac068666",
+  "bytes": 13264474,
   "feature_names": [
     "delta_log_power",
     "theta_log_power",
@@ -32,6 +32,13 @@
         3339
       ],
       "recordings": 32,
+      "stage_counts": [
+        13337,
+        4335,
+        14204,
+        3176,
+        5408
+      ],
       "state_epoch_counts": [
         13337,
         27123
@@ -57,6 +64,13 @@
         8203
       ],
       "recordings": 89,
+      "stage_counts": [
+        41081,
+        12675,
+        40532,
+        6942,
+        15580
+      ],
       "state_epoch_counts": [
         41081,
         75729
@@ -82,6 +96,13 @@
         3207
       ],
       "recordings": 32,
+      "stage_counts": [
+        11523,
+        4512,
+        14396,
+        2921,
+        4847
+      ],
       "state_epoch_counts": [
         11523,
         26676

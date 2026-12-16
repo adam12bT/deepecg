@@ -16,8 +16,8 @@ from deploy.training_space.app import default_catalog, default_trainer, make_app
 from deploy.training_space.datasets import DatasetTooLarge, MAX_UPLOAD, chart_metadata
 from deploy.training_space.models import READ_ERRORS, check_checkpoint, comparison, details, metric
 from deploy.training_space.promotion import PromotionQueue
-from eeg_data import CLASS_LABELS, EPOCH_SEC, FEATURE_NAMES, HISTORY, STAGE_NAMES
-from eeg_model import SleepStageForecastPipeline, predict_window, predict_with_stages
+from eeg_data import CLASS_LABELS, EPOCH_SEC, FEATURE_NAMES, HISTORY, LIMITS_MIN, STAGE_NAMES
+from eeg_model import predict_with_stages
 from sleepops.files import read_json, sha256
 from sleepops.registry import load_bundle
 
@@ -116,32 +116,27 @@ def create_app(trainer, catalog, dist):
         except HTTPException:
             raise
         except (*READ_ERRORS, AssertionError, IndexError, ValueError):
-            raise HTTPException(404, "Choose a consecutive 10-epoch window from a held-out recording.") from None
+            raise HTTPException(404, f"Choose a consecutive {HISTORY}-epoch window from a held-out recording.") from None
 
         try:
             model, mean, scale, checkpoint, _, _ = load_bundle(item.path)
-            if isinstance(model, SleepStageForecastPipeline):
-                asleep, forecast, stages = predict_with_stages(model, mean, scale, window)
-                stage_probabilities = stages.tolist()
-                stage_names = list(STAGE_NAMES)
-            else:
-                asleep, forecast = predict_window(model, mean, scale, window)
-                stage_probabilities, stage_names = [], []
+            asleep, forecast, stages = predict_with_stages(model, mean, scale, window)
         except (*READ_ERRORS, RuntimeError, ValueError) as error:
             raise HTTPException(409, f"Could not run this checkpoint: {error}") from None
 
         is_asleep = bool(asleep[-1] >= checkpoint["state_threshold"])
-        predicted_stages = ([stage_names[int(np.argmax(row))] for row in stage_probabilities]
-                            if stage_probabilities else [])
+        predicted_stages = [STAGE_NAMES[index] for index in stages.argmax(axis=1)]
         forecast_result = None
         if is_asleep:
             forecast_result = {"withinHourProbability": float(1 - forecast[-1]),
+                               "within": [{"minutes": minutes, "probability": min(1.0, float(total))}
+                                          for minutes, total in zip(LIMITS_MIN, forecast.cumsum())],
                                "bins": [{"interval": label, "probability": float(probability)}
                                         for label, probability in zip(CLASS_LABELS, forecast)]}
         return {"modelId": item.metadata["run_id"], "recordingId": record,
                 "endSec": end_sec, "windowStartSec": end_sec - HISTORY * EPOCH_SEC,
                 "state": "asleep" if is_asleep else "awake", "asleepProbability": float(asleep[-1]),
-                "stageNames": stage_names, "stageProbabilities": stage_probabilities,
+                "stageNames": list(STAGE_NAMES), "stageProbabilities": stages.tolist(),
                 "predictedStages": predicted_stages,
                 "observedStages": [STAGE_NAMES[int(label)] for label in truth],
                 "forecast": forecast_result}

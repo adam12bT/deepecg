@@ -160,12 +160,12 @@ function ModelBehavior({ models, revision }) {
       {optionsResult?.error && <ErrorNote>{optionsResult.error}</ErrorNote>}
       {!optionsResult && <p className="notice">Loading held-out recording windows…</p>}
       {recording && ends.length > 0 && <div className="window-slider">
-        <label htmlFor="behavior-window">10 completed EEG epochs ending at <strong>{clock(end)}</strong></label>
+        <label htmlFor="behavior-window">{options.historyEpochs} completed EEG epochs ending at <strong>{clock(end)}</strong></label>
         <input id="behavior-window" type="range" min="0" max={ends.length - 1} value={index}
           aria-valuetext={`${clock(end)} from recording start`}
           onChange={(event) => setWindowIndex(Number(event.target.value))} />
         <div><span>{clock(ends[0])}</span><span>{clock(ends.at(-1))}</span></div>
-        <p className="notice">Held-out test recording · input covers {clock(end - 300)}–{clock(end)}. The model receives only these past epochs.</p>
+        <p className="notice">Held-out test recording · input covers {clock(end - options.historyEpochs * options.epochSeconds)}–{clock(end)}. The model receives only these past epochs.</p>
       </div>}
       {behaviorResult?.error && <ErrorNote>{behaviorResult.error}</ErrorNote>}
       {!behaviorResult && end != null && <p className="notice">Running this checkpoint on the selected window…</p>}
@@ -187,7 +187,7 @@ function ModelBehavior({ models, revision }) {
               const stageIndex = behavior.stageNames.indexOf(stage)
               const confidence = behavior.stageProbabilities[epochIndex][stageIndex]
               return <div className={`behavior-epoch stage-${stageIndex}`} key={epochIndex}>
-                <small>{epochIndex === 9 ? 'Now' : `−${(9 - epochIndex) * 30}s`}</small>
+                <small>{epochIndex === behavior.predictedStages.length - 1 ? 'Now' : `−${clock((behavior.predictedStages.length - 1 - epochIndex) * options.epochSeconds).slice(3)}`}</small>
                 <strong>{stage}</strong><span>{percent(confidence)}</span>
                 <em>Scored: {behavior.observedStages[epochIndex]}</em>
               </div>
@@ -195,9 +195,10 @@ function ModelBehavior({ models, revision }) {
           </div>
         </>}
         {behavior.forecast ? <>
-          <h3 className="behavior-subtitle">Awakening forecast <span>13 class probabilities</span></h3>
+          <h3 className="behavior-subtitle">Awakening forecast <span>Chance of a sustained awakening</span></h3>
           <div className="behavior-forecast">
-            {behavior.forecast.bins.map((bin) => <div className="behavior-bin" key={bin.interval}>
+            {[...behavior.forecast.within.map((item) => ({ interval: `Within ${item.minutes} min`, probability: item.probability })),
+              { interval: 'None within 60 min', probability: behavior.forecast.bins.at(-1).probability }].map((bin) => <div className="behavior-bin" key={bin.interval}>
               <span>{bin.interval}</span><div><i style={{ width: `${bin.probability * 100}%` }} /></div>
               <strong>{percent(bin.probability)}</strong>
             </div>)}

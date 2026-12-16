@@ -163,7 +163,8 @@ def prepare(api, bucket, space, candidate_id, request_id, work):
     active_validation = read_json(active / "validation_metrics.json")
     if (metadata["run_id"] != candidate_id or run_info["run_id"] != candidate_id
             or request and request["dataset"] != metadata["archive_sha256"]
-            or any(validation[key] != active_validation[key] for key in ("subjects", "state_epochs", "forecast_windows"))):
+            or any(validation.get(key) != active_validation.get(key) for key in (
+                "subjects", "state_epochs", "forecast_windows", "forecast_classes"))):
         raise ValueError("Candidate identity and evaluation cohort must match the deployment request and live model.")
     release.pull_assets(api, bucket, release.ASSETS)
     baseline_metadata = read_json(active / "metadata.json")

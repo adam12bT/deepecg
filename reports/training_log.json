@@ -1,6 +1,6 @@
 {
   "config": {
-    "seed": 495,
+    "seed": 2,
     "max_epochs": 20,
     "patience": 5,
     "batch_size": 512,
@@ -10,92 +10,155 @@
   },
   "hardware": "NVIDIA GeForce RTX 3060 Laptop GPU",
   "torch_version": "2.6.0+cu124",
-  "precision": "bfloat16 autocast",
-  "history": [
+  "precision": "float32",
+  "stage_history": [
     {
       "epoch": 1,
-      "train_bce": 0.303433895111084,
-      "train_ce": 1.9934000968933105,
-      "val_bce": 0.2407403141260147,
-      "val_ce": 1.8745194673538208,
-      "val_mean": 1.0576298907399178,
-      "seconds": 9.52
+      "train_ce": 0.7776414688294212,
+      "val_ce": 0.6827307343482971
     },
     {
       "epoch": 2,
-      "train_bce": 0.22742128372192383,
-      "train_ce": 1.959645390510559,
-      "val_bce": 0.2114395797252655,
-      "val_ce": 1.82252836227417,
-      "val_mean": 1.0169839709997177,
-      "seconds": 8.51
+      "train_ce": 0.5914201211525187,
+      "val_ce": 0.619469165802002
     },
     {
       "epoch": 3,
-      "train_bce": 0.21382702887058258,
-      "train_ce": 1.950169324874878,
-      "val_bce": 0.200478658080101,
-      "val_ce": 1.829707145690918,
-      "val_mean": 1.0150929018855095,
-      "seconds": 8.76
+      "train_ce": 0.5503067235027761,
+      "val_ce": 0.5982639193534851
     },
     {
       "epoch": 4,
-      "train_bce": 0.20681160688400269,
-      "train_ce": 1.946468472480774,
-      "val_bce": 0.20224453508853912,
-      "val_ce": 1.817829966545105,
-      "val_mean": 1.010037250816822,
-      "seconds": 8.64
+      "train_ce": 0.5250836707622912,
+      "val_ce": 0.5947531461715698
     },
     {
       "epoch": 5,
-      "train_bce": 0.20326989889144897,
-      "train_ce": 1.9395265579223633,
-      "val_bce": 0.18623189628124237,
-      "val_ce": 1.8381506204605103,
-      "val_mean": 1.0121912583708763,
-      "seconds": 8.43
+      "train_ce": 0.5049734212725387,
+      "val_ce": 0.5585675835609436
     },
     {
       "epoch": 6,
-      "train_bce": 0.1973685473203659,
-      "train_ce": 1.933988332748413,
-      "val_bce": 0.1927850991487503,
-      "val_ce": 1.849971055984497,
-      "val_mean": 1.0213780775666237,
-      "seconds": 8.33
+      "train_ce": 0.48821307751589693,
+      "val_ce": 0.5755393505096436
     },
     {
       "epoch": 7,
-      "train_bce": 0.1951780915260315,
-      "train_ce": 1.9282457828521729,
-      "val_bce": 0.18557442724704742,
-      "val_ce": 1.837615966796875,
-      "val_mean": 1.0115951970219612,
-      "seconds": 8.25
+      "train_ce": 0.4739755951606108,
+      "val_ce": 0.5888673663139343
     },
     {
       "epoch": 8,
-      "train_bce": 0.1928730607032776,
-      "train_ce": 1.9223564863204956,
-      "val_bce": 0.19154046475887299,
-      "val_ce": 1.866308569908142,
-      "val_mean": 1.0289245173335075,
-      "seconds": 8.56
+      "train_ce": 0.4601846589055048,
+      "val_ce": 0.5959023833274841
     },
     {
       "epoch": 9,
-      "train_bce": 0.19155047833919525,
-      "train_ce": 1.9130752086639404,
-      "val_bce": 0.1828693300485611,
-      "val_ce": 1.876699686050415,
-      "val_mean": 1.029784508049488,
-      "seconds": 8.28
+      "train_ce": 0.44976025671647046,
+      "val_ce": 0.5902706980705261
+    },
+    {
+      "epoch": 10,
+      "train_ce": 0.43794692188141615,
+      "val_ce": 0.5917364358901978
     }
   ],
-  "best_epoch": 4,
-  "best_validation_mean": 1.010037250816822,
-  "archive_sha256": "dc45111d5cfd127e93fb7c4a960603b1305c2af9457c04e8092bd3bdce88307c",
+  "history": [
+    {
+      "epoch": 1,
+      "train_stage_ce": 0.5049734212725387,
+      "train_forecast_ce": 1.274590841703146,
+      "val_stage_ce": 0.5643771290779114,
+      "val_forecast_ce": 1.1910359859466553,
+      "val_mean": 0.8777065575122833,
+      "seconds": 1.24
+    },
+    {
+      "epoch": 2,
+      "train_stage_ce": 0.5049734212725387,
+      "train_forecast_ce": 1.2407397891206222,
+      "val_stage_ce": 0.5643771290779114,
+      "val_forecast_ce": 1.1795097589492798,
+      "val_mean": 0.8719434440135956,
+      "seconds": 1.0
+    },
+    {
+      "epoch": 3,
+      "train_stage_ce": 0.5049734212725387,
+      "train_forecast_ce": 1.2274935143553207,
+      "val_stage_ce": 0.5643771290779114,
+      "val_forecast_ce": 1.1785000562667847,
+      "val_mean": 0.871438592672348,
+      "seconds": 1.04
+    },
+    {
+      "epoch": 4,
+      "train_stage_ce": 0.5049734212725387,
+      "train_forecast_ce": 1.2221236167438423,
+      "val_stage_ce": 0.5643771290779114,
+      "val_forecast_ce": 1.1794073581695557,
+      "val_mean": 0.8718922436237335,
+      "seconds": 1.07
+    },
+    {
+      "epoch": 5,
+      "train_stage_ce": 0.5049734212725387,
+      "train_forecast_ce": 1.2155744388709782,
+      "val_stage_ce": 0.5643771290779114,
+      "val_forecast_ce": 1.1744314432144165,
+      "val_mean": 0.8694042861461639,
+      "seconds": 1.19
+    },
+    {
+      "epoch": 6,
+      "train_stage_ce": 0.5049734212725387,
+      "train_forecast_ce": 1.2084072859728454,
+      "val_stage_ce": 0.5643771290779114,
+      "val_forecast_ce": 1.1852939128875732,
+      "val_mean": 0.8748355209827423,
+      "seconds": 1.33
+    },
+    {
+      "epoch": 7,
+      "train_stage_ce": 0.5049734212725387,
+      "train_forecast_ce": 1.2029042217715622,
+      "val_stage_ce": 0.5643771290779114,
+      "val_forecast_ce": 1.1980845928192139,
+      "val_mean": 0.8812308609485626,
+      "seconds": 1.06
+    },
+    {
+      "epoch": 8,
+      "train_stage_ce": 0.5049734212725387,
+      "train_forecast_ce": 1.1976931367656338,
+      "val_stage_ce": 0.5643771290779114,
+      "val_forecast_ce": 1.2112486362457275,
+      "val_mean": 0.8878128826618195,
+      "seconds": 1.35
+    },
+    {
+      "epoch": 9,
+      "train_stage_ce": 0.5049734212725387,
+      "train_forecast_ce": 1.192741463146634,
+      "val_stage_ce": 0.5643771290779114,
+      "val_forecast_ce": 1.2134405374526978,
+      "val_mean": 0.8889088332653046,
+      "seconds": 1.16
+    },
+    {
+      "epoch": 10,
+      "train_stage_ce": 0.5049734212725387,
+      "train_forecast_ce": 1.1855527852221766,
+      "val_stage_ce": 0.5643771290779114,
+      "val_forecast_ce": 1.2038068771362305,
+      "val_mean": 0.8840920031070709,
+      "seconds": 1.13
+    }
+  ],
+  "stage_best_epoch": 5,
+  "best_epoch": 5,
+  "best_validation_mean": 1.1744314432144165,
+  "archive_sha256": "3fac6968dfe5ac9a8b4d2118f813aa48f544eea9d065b112626dff75ac068666",
+  "stage_oof_folds": 5,
   "checkpoint_causality_max_change": 0.0
 }

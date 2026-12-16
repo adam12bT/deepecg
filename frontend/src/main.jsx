@@ -1,7 +1,7 @@
 import { StrictMode, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
-  Activity, AudioLines, ChevronDown, CircleAlert, Clock3, Database, FileUp,
+  Activity, AudioLines, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, Clock3, Database, FileUp,
   FlaskConical, MoonStar, Radar, Sun, TimerReset, Upload, Waves,
 } from 'lucide-react'
 import '@fontsource-variable/inter'
@@ -12,13 +12,6 @@ import './styles.css'
 const empty = { status: 'idle' }
 const pct = (value) => `${(100 * value).toFixed(1)}%`
 
-function binColor(i, total) {
-  if (i === total - 1) return '#63d9cc'
-  if (i < 3) return '#f09060'
-  if (i < 6) return '#a394ff'
-  return '#5ba4d4'
-}
-
 function clock(seconds) {
   return [Math.floor(seconds / 3600), Math.floor((seconds % 3600) / 60), seconds % 60]
     .map((number) => String(number).padStart(2, '0')).join(':')
@@ -27,7 +20,8 @@ function clock(seconds) {
 function offset(index, count, epochSeconds) {
   const seconds = (count - 1 - index) * epochSeconds
   if (seconds === 0) return 'Now'
-  return `−${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+  const minutes = Math.floor(seconds / 60)
+  return [minutes && `${minutes} min`, seconds % 60 && `${seconds % 60} s`].filter(Boolean).join(' ') + ' ago'
 }
 
 async function api(path, options) {
@@ -63,14 +57,20 @@ function RecordingControls({ recordings, record, end, index, setIndex, choose, h
   const ends = record?.window_ends_sec ?? []
   if (!isReady) return <p className="muted">Loading held-out recordings…</p>
   if (!ends.length) return <p className="muted">No held-out windows are available. You can still upload an EEG window.</p>
+  // Move by one full window, stopping at the first or last available one.
+  const jump = (direction) => {
+    const target = end + direction * historySeconds
+    const next = direction > 0 ? ends.findIndex((seconds) => seconds >= target) : ends.findLastIndex((seconds) => seconds <= target)
+    setIndex(next >= 0 ? next : direction > 0 ? ends.length - 1 : 0)
+  }
   return <div className="recording-controls">
     <Select id="recording" label="Held-out recording" value={record.id} change={choose}
       options={recordings.map((item) => [item.id, item.id])} />
     <Select id="window" label="Window end from recording start" value={index} change={(value) => setIndex(Number(value))}
       options={ends.map((seconds, i) => [i, clock(seconds)])} />
     <div className="window-nav">
-      <button disabled={index === 0} onClick={() => setIndex(index - 1)}>Previous</button>
-      <button disabled={index >= ends.length - 1} onClick={() => setIndex(index + 1)}>Next window</button>
+      <button disabled={index === 0} onClick={() => jump(-1)}><ChevronLeft size={17} aria-hidden="true" />Back {historySeconds / 60} min</button>
+      <button disabled={index >= ends.length - 1} onClick={() => jump(1)}>Next {historySeconds / 60} min<ChevronRight size={17} aria-hidden="true" /></button>
     </div>
     <label className="sr-only" htmlFor="window-position">Window position</label>
     <input id="window-position" className="scrubber" type="range" min="0" max={ends.length - 1} value={index}
@@ -104,7 +104,7 @@ function UploadControls({ schema, request, upload, ready }) {
         event.target.value = ''
         if (file) upload(file)
       }} />
-    <p className="muted">Use 10 rows of 11 unscaled EEG features in chronological order, with the most recent epoch last.</p>
+    <p className="muted">Use {schema ? `${schema.shape[0]} rows of ${schema.shape[1]}` : 'rows of'} unscaled EEG features in chronological order, with the most recent epoch last.</p>
     {schema && <details>
       <summary>Feature column order</summary>
       <ol className="feature-list">{schema.feature_names.map((name) => <li key={name}>{name}</li>)}</ol>
@@ -128,108 +128,129 @@ function PanelTitle({ icon: Icon, title, description }) {
   </div>
 }
 
+const SCALE = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000]
+
+/** EEG strength as a monitor-style trace, colored by the model's sleep or wake decision. */
 function Timeline({ result, epochSeconds, status }) {
-  const probabilities = result?.asleep_probabilities ?? []
-  const [inspected, inspect] = useState(probabilities.length - 1)
-  const index = inspected >= 0 ? inspected : probabilities.length - 1
+  const [inspected, inspect] = useState(null)
+  const asleep = result?.asleep_probabilities ?? []
+  const count = asleep.length
+  const index = inspected ?? count - 1
   const threshold = result?.state_threshold ?? 0.5
+  // Band powers arrive as log1p(µV²). Their sum is the total EEG power, drawn on a log scale.
+  const strength = (result?.eeg_log_power ?? []).map((bands) => bands.reduce((sum, value) => sum + Math.expm1(value), 0))
+  const logs = strength.map((value) => Math.log(Math.max(value, 0.1)))
+  const middle = (Math.min(...logs) + Math.max(...logs)) / 2
+  const span = Math.max(2, (Math.max(...logs) - Math.min(...logs)) * 1.25)
+  const height = (log) => 50 + 100 * (log - middle) / span
+  const ticks = SCALE.filter((tick) => height(Math.log(tick)) > 4 && height(Math.log(tick)) < 96)
+  // One mark every five minutes, counted back from now.
+  const marks = Array.from({ length: Math.floor(count * epochSeconds / 300) + 1 }, (_, i) => i * 5).reverse()
+  const across = (minutes) => Math.max(0, (count - 0.5 - minutes * 60 / epochSeconds) / count * 100)
+  const runs = []
+  asleep.forEach((value, i) => {
+    const state = value >= threshold ? 'sleep' : 'wake'
+    const point = `${i + 0.5},${100 - height(logs[i])}`
+    if (runs.at(-1)?.state === state) runs.at(-1).points.push(point)
+    else runs.push({ state, points: i ? [`${i - 0.5},${100 - height(logs[i - 1])}`, point] : [point] })
+  })
+  const select = (next) => inspect(Math.min(count - 1, Math.max(0, next)))
+  const point = (event) => {
+    const box = event.currentTarget.getBoundingClientRect()
+    select(Math.floor((event.clientX - box.left) / box.width * count))
+  }
+  const state = asleep[index] >= threshold ? 'Asleep' : 'Awake'
+  const value = strength[index] >= 10 ? Math.round(strength[index]).toLocaleString('en-US') : strength[index]?.toFixed(1)
+  const when = offset(index, count, epochSeconds)
   return <section className="panel chart-panel" aria-labelledby="timeline-title">
     <div className="panel-head">
       <div className="panel-title">
         <div className="panel-icon"><Activity size={19} aria-hidden="true" /></div>
-        <div><h2 id="timeline-title">Sleep–wake timeline</h2><p>Sleep probability for each {epochSeconds}-second epoch</p></div>
+        <div><h2 id="timeline-title">Brain activity</h2><p>EEG strength in µV², over the last {count ? count * epochSeconds / 60 : 30} minutes</p></div>
       </div>
       <div className="legend"><span><i className="legend-sleep" />Asleep</span><span><i className="legend-wake" />Awake</span></div>
     </div>
-    {probabilities.length ? <>
-      <div className="chart" style={{ '--epochs': probabilities.length }}>
-        <div className="y-labels">{[100, 75, 50, 25, 0].map((label) => <span key={label}>{label}%</span>)}</div>
-        <div className="plot" role="group" aria-label="Epoch sleep probabilities">
-          <div className="threshold" aria-hidden="true" style={{ bottom: `${threshold * 100}%` }} />
-          {probabilities.map((value, i) => <button key={i} className="epoch" aria-pressed={i === index}
-            onMouseEnter={() => inspect(i)} onFocus={() => inspect(i)} onClick={() => inspect(i)}
-            aria-label={`${offset(i, probabilities.length, epochSeconds)}, sleep probability ${pct(value)}`}>
-            <span className={`epoch-fill ${value >= threshold ? 'sleep' : 'wake'}`} style={{ height: `${value * 100}%` }} />
-          </button>)}
+    {count ? <>
+      <div className="monitor">
+        <div className="monitor-scale" aria-hidden="true">{ticks.map((tick) => <span key={tick}
+          style={{ bottom: `${height(Math.log(tick))}%` }}>{tick.toLocaleString('en-US')}</span>)}</div>
+        <div className="monitor-screen" role="slider" tabIndex={0} aria-label="Brain activity, selected time"
+          aria-valuemin={0} aria-valuemax={count - 1} aria-valuenow={index}
+          aria-valuetext={`${when}, ${value} square microvolts, ${state}, ${pct(asleep[index])} sleep probability`}
+          onPointerMove={point} onPointerDown={point} onPointerLeave={() => inspect(null)}
+          onKeyDown={(event) => {
+            const next = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: count - 1 }[event.key]
+            if (next === undefined) return
+            event.preventDefault()
+            select(next)
+          }}>
+          {ticks.map((tick) => <i key={tick} className="monitor-line" aria-hidden="true" style={{ bottom: `${height(Math.log(tick))}%` }} />)}
+          {marks.map((minutes) => <i key={minutes} className="monitor-mark" aria-hidden="true" style={{ left: `${across(minutes)}%` }} />)}
+          <svg viewBox={`0 0 ${count} 100`} preserveAspectRatio="none" aria-hidden="true">
+            {runs.map((run, i) => <polyline key={i} className={run.state} points={run.points.join(' ')} />)}
+          </svg>
+          <i className="monitor-cursor" aria-hidden="true" style={{ left: `${(index + 0.5) / count * 100}%` }} />
+          <i className={`monitor-dot ${state === 'Asleep' ? 'sleep' : 'wake'}`} aria-hidden="true"
+            style={{ left: `${(index + 0.5) / count * 100}%`, bottom: `${height(logs[index])}%` }} />
         </div>
-        <div className="axis-caption" />
-        <div className="x-labels" aria-hidden="true">
-          {probabilities.map((_, i) => <span key={i} data-edge={i === 0 || i === probabilities.length - 1}>
-            {offset(i, probabilities.length, epochSeconds)}
-          </span>)}
+        <div className="monitor-times" aria-hidden="true">
+          {marks.map((minutes) => <span key={minutes} style={{ left: `${across(minutes)}%` }}>{minutes ? `${minutes} min` : 'Now'}</span>)}
         </div>
       </div>
-      <div className="chart-foot"><span><i className="threshold-dash" />Sleep threshold {(threshold * 100).toFixed(0)}%</span>
-        <span><strong>{offset(index, probabilities.length, epochSeconds)}</strong> · {pct(probabilities[index])} sleep</span></div>
+      <div className="chart-foot"><span><strong>{when}</strong> · {value} µV²</span>
+        <span><strong>{state}</strong> · {pct(asleep[index])} sleep probability</span></div>
     </> : <div className="chart-placeholder"><AudioLines size={30} aria-hidden="true" />
       <p>{status === 'loading' ? 'Analyzing EEG window…' : 'Select a recording or upload a window to see its timeline.'}</p>
     </div>}
   </section>
 }
 
-function StageTimeline({ result, stageNames }) {
+// Conventional hypnogram order, from awake at the top to deep sleep at the bottom.
+const STAGE_ROWS = ['Wake', 'REM', 'N1', 'N2', 'N3']
+const STAGE_TITLES = { Wake: 'Awake', REM: 'Dreaming (REM)', N1: 'Falling asleep', N2: 'Light sleep', N3: 'Deep sleep' }
+
+function StageTimeline({ result, epochSeconds }) {
+  const [inspected, inspect] = useState(null)
   if (!result) return null
-  const activeProbabilities = result.stage_probabilities ?? []
-  const previewProbabilities = result.stage_preview_probabilities ?? []
-  const preview = activeProbabilities.length === 0 && previewProbabilities.length > 0
-  const probabilities = activeProbabilities.length ? activeProbabilities : previewProbabilities
-  const names = activeProbabilities.length ? result.stage_names
-    : preview ? result.stage_preview_names : stageNames ?? []
-  if (!probabilities.length || names.length !== 5) {
-    return <section className="panel stage-panel" aria-label="Sleep-stage classifier preview">
-      <div className="panel-head">
-        <PanelTitle icon={Activity} title="Sleep-stage classifier" description="Five stages, one prediction per 30-second epoch" />
-        <span className="stage-status">No stage checkpoint loaded</span>
-      </div>
-      <div className="stage-flow" aria-label="Model flow">
-        <div><small>Input window</small><strong>10 × 11 EEG features</strong></div>
-        <span aria-hidden="true">→</span>
-        <div><small>First model</small><strong>Wake · N1 · N2 · N3 · REM</strong></div>
-        <span aria-hidden="true">→</span>
-        <div><small>Forecast input</small><strong>10 × 16 features</strong></div>
-      </div>
-      <p className="stage-notice">The active production checkpoint predicts sleep versus wake and has no stage head. Stage predictions will appear here when a version-locked stage-aware preview checkpoint is available.</p>
-    </section>
-  }
+  const { stage_probabilities: probabilities, stage_names: names } = result
   const predictions = probabilities.map((row) => row.indexOf(Math.max(...row)))
+  const index = inspected ?? predictions.length - 1
+  const describe = (i) => `${offset(i, predictions.length, epochSeconds)}, ${STAGE_TITLES[names[predictions[i]]]}, ${pct(probabilities[i][predictions[i]])} confidence`
   return <section className="panel stage-panel" aria-labelledby="stage-title">
     <div className="panel-head">
-      <PanelTitle icon={Activity} title={preview ? 'Sleep-stage classifier preview' : 'Predicted sleep stage'}
-        description={preview ? `Experimental candidate ${result.stage_preview_model_id?.slice(0, 12)}` : 'Active production classifier'} />
-      <div className="stage-heading-side"><span className={`stage-status${preview ? ' experimental' : ' active'}`}>
-        {preview ? 'Experimental · not promoted' : 'Production model'}</span>
-        <div className="stage-legend">{names.map((name, index) => <span key={name}><i className={`stage-color stage-${index}`} />{name}</span>)}</div>
+      <div className="panel-title">
+        <div className="panel-icon"><Activity size={19} aria-hidden="true" /></div>
+        <div><h2 id="stage-title">Predicted sleep stage</h2><p>Most likely stage for each {epochSeconds}-second epoch</p></div>
       </div>
     </div>
-    <div className="stage-timeline" role="list" aria-label="Predicted sleep stages">
-      {predictions.map((stage, i) => <div key={i} className={`stage-epoch stage-${stage}${i === predictions.length - 1 ? ' stage-epoch--latest' : ''}`} role="listitem"
-        title={`${offset(i, predictions.length, 30)} · ${names[stage]} · ${pct(probabilities[i][stage])} confidence`}>
-        <strong>{names[stage]}</strong><span>{pct(probabilities[i][stage])}</span>
-      </div>)}
+    <div className="hypnogram" style={{ '--epochs': predictions.length }}>
+      <div className="hypnogram-labels" aria-hidden="true">{STAGE_ROWS.map((name) => <span key={name}>{STAGE_TITLES[name]}</span>)}</div>
+      <div className="hypnogram-plot" role="group" aria-label="Predicted sleep stages" onMouseLeave={() => inspect(null)}>
+        {predictions.map((stage, i) => <button key={i} className="hypnogram-epoch" aria-pressed={i === index}
+          onMouseEnter={() => inspect(i)} onFocus={() => inspect(i)} onClick={() => inspect(i)} aria-label={describe(i)}>
+          <span className={`stage-${stage}`} style={{ gridRow: STAGE_ROWS.indexOf(names[stage]) + 1 }} />
+        </button>)}
+      </div>
     </div>
-    <div className="stage-axis"><span>{offset(0, probabilities.length, 30)}</span><span>Now</span></div>
-    <p className="stage-current">Current stage: <strong>{names[predictions.at(-1)]}</strong>
-      <span> · {pct(probabilities.at(-1)[predictions.at(-1)])} classifier confidence</span></p>
-    {preview && <p className="stage-notice">This candidate did not pass every validation gate. Stages are an experimental preview; production sleep/wake and awakening forecasts still come from the active checkpoint.</p>}
+    <div className="stage-axis"><span>{offset(0, predictions.length, epochSeconds)}</span><span>Now</span></div>
+    <p className="stage-current">{index === predictions.length - 1 ? 'Current stage' : `Stage at ${offset(index, predictions.length, epochSeconds)}`}: <strong>{STAGE_TITLES[names[predictions[index]]]}</strong>
+      <span> · {pct(probabilities[index][predictions[index]])} classifier confidence</span></p>
   </section>
 }
 
 function Forecast({ result, status }) {
   const forecast = result?.forecast
-  const best = forecast?.bins.reduce((left, right) => right.probability > left.probability ? right : left)
   return <section className="panel forecast-panel">
-    <div className="panel-head"><PanelTitle icon={TimerReset} title="Awakening forecast" description="Probability by time until sustained awakening" /></div>
+    <div className="panel-head"><PanelTitle icon={TimerReset} title="Awakening forecast" description="Chance of a sustained awakening within each time limit" /></div>
     {forecast ? <>
       <div className="forecast-grid">
-        {forecast.bins.map((bin, i) => <div key={bin.interval} className={`forecast-bin${i === forecast.bins.length - 1 ? ' horizon' : ''}${bin === best ? ' forecast-bin--best' : ''}`}>
-          <div className="bin-label">
-            <span>{i === forecast.bins.length - 1 ? 'No awakening within 60 min' : bin.interval}</span>
-            {bin === best && <span className="best-badge">Best</span>}
-            <strong>{pct(bin.probability)}</strong>
-          </div>
-          <div className="bin-track" aria-hidden="true"><span style={{ width: `${bin.probability * 100}%`, background: binColor(i, forecast.bins.length) }} /></div>
+        {forecast.within.map(({ minutes, probability }) => <div key={minutes} className="forecast-limit">
+          <span>Within {minutes} min</span>
+          <strong>{pct(probability)}</strong>
+          <div className="bin-track" aria-hidden="true"><span style={{ width: `${probability * 100}%` }} /></div>
         </div>)}
       </div>
+      <p className="forecast-note">No awakening within 60 min: <strong>{pct(forecast.bins.at(-1).probability)}</strong></p>
     </> : <div className="forecast-empty"><MoonStar size={21} aria-hidden="true" />
       <span>{result ? 'Forecasts appear when the model predicts that the person is asleep.' :
         status === 'loading' ? 'Analyzing EEG window…' : 'Select an EEG window to start.'}</span>
@@ -294,7 +315,7 @@ function App() {
     const fileName = file.name
     setUploadRequest({ status: 'loading', fileName })
     try {
-      const features = await readFeatureFile(file)
+      const features = await readFeatureFile(file, context.schema.shape)
       if (controller.signal.aborted) return
       const result = await api('/v1/predict', { method: 'POST', headers: { 'Content-Type': 'application/json' },
         signal: controller.signal, body: JSON.stringify({ features }) })
@@ -326,7 +347,7 @@ function App() {
     <main className="shell">
       <div className="page-heading">
         <div><h1>Sleep &amp; wake analysis</h1><p>Explore sleep state and awakening probabilities from EEG.</p></div>
-        {modelId && <div className="model-tag" title={modelId}><FlaskConical size={17} aria-hidden="true" /><span>{context?.model.preview || result?.preview ? 'Local candidate preview' : 'Model'} <code>{modelId.slice(0, 12)}</code></span></div>}
+        {modelId && <div className="model-tag" title={modelId}><FlaskConical size={17} aria-hidden="true" /><span>Model <code>{modelId.slice(0, 12)}</code></span></div>}
       </div>
       {contextError && <Banner retry={() => { setContextError(''); refreshContext((value) => value + 1) }}>{contextError}</Banner>}
       <div className="dashboard">
@@ -344,9 +365,9 @@ function App() {
           </section>
           <section className="panel input-spec">
             <div className="spec-heading"><AudioLines size={18} aria-hidden="true" /><h2>Window format</h2></div>
-            <dl><div><dt>History</dt><dd>{historySeconds / 60} minutes</dd></div>
+            <dl><div><dt>History</dt><dd>{context ? `${historySeconds / 60} minutes` : '—'}</dd></div>
               <div><dt>Epoch duration</dt><dd>{epochSeconds} seconds</dd></div>
-              <div><dt>Feature matrix</dt><dd>{context?.schema.shape.join(' × ') ?? '10 × 11'}</dd></div></dl>
+              <div><dt>Feature matrix</dt><dd>{context?.schema.shape.join(' × ') ?? '—'}</dd></div></dl>
           </section>
         </aside>
         <div className="analysis">
@@ -362,7 +383,7 @@ function App() {
               icon={Radar} note={result?.forecast ? 'Sustained awakening' : 'Available during sleep'} tone="teal" />
           </div>
           <Timeline key={source === 'recording' ? key : uploadRequest.fileName ?? 'upload'} result={result} epochSeconds={epochSeconds} status={current.status} />
-          <StageTimeline result={result} stageNames={context?.schema.stage_names} />
+          <StageTimeline key={`stages-${source === 'recording' ? key : uploadRequest.fileName}`} result={result} epochSeconds={epochSeconds} />
           <Forecast result={result} status={current.status} />
         </div>
       </div>

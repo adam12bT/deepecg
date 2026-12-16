@@ -1,0 +1,14 @@
+{
+  "archive_sha256": "3fac6968dfe5ac9a8b4d2118f813aa48f544eea9d065b112626dff75ac068666",
+  "created_at": "2026-12-15T23:37:06+00:00",
+  "file_sha256": {
+    "best_checkpoint.pt": "168fc7247dfb7aeab2cbfe020c727137c90f168e869e7788f22d058834a279e4",
+    "dataset.json": "ff4e7c55858b0680caacee0d4581790a0a601bfb5c0f4f80b90687aba1024fb8",
+    "drift_reference.json": "97d5a96dae5dfbdd8a274e38641bcc089089b10b50ab5c1c723c44b36ab125ce",
+    "validation_metrics.json": "240258ae925db84f49fc241705c84dd497e178c77666e12f2a800fc9fdb170a1"
+  },
+  "origin": "sleepops_training",
+  "run_id": "2903c9f2ad6741e081d41791938f83df",
+  "source_sha256": "6014b04f141595b06c7c1eb4b36c2c171243075aac70e9222490618b31befb6f",
+  "version": 1
+}

@@ -1,6 +1,6 @@
 # SleepOps on Hugging Face
 
-The prediction app deploys to the existing Docker Space and preserves its current visibility (`adamnouassida5/assistance` is public). DVC versions the prepared EEG training archive, the promoted checkpoint, and the complete stage-aware candidate checkpoint in a separate private Hugging Face Storage Bucket. The private Admin Space lists and compares candidates and can replay held-out windows to inspect stage and awakening predictions.
+The prediction app deploys to the existing Docker Space and preserves its current visibility (`adamnouassida5/assistance` is public). DVC versions the prepared EEG training archive, and the promoted checkpoint in a separate private Hugging Face Storage Bucket. The private Admin Space lists and compares candidates and can replay held-out windows to inspect stage and awakening predictions.
 
 ## Deploy from this repository
 
@@ -30,11 +30,11 @@ The intended GitHub source is `adam12bT/deepecg`. Pushes to `sleepops` run tests
 | `SLEEPOPS_TRAINING_SPACE` | Actions variable | `adamnouassida5/the_dot_camp5` (the workflow default) |
 | `HF_DEPLOY_TOKEN` | Actions secret | Hugging Face token with access to write the prediction and Admin Spaces and private bucket |
 
-The first deployment seeds the private bucket with the local archive and checkpoint. For later releases, seed new DVC objects before pushing updated pointers and locks to the deployment branch. The job restores and validates the exact dataset and checkpoints, re-publishes their verified DVC objects, updates the prediction Space, and publishes the React Admin app to the existing Docker training Space. [GitHub Actions secrets](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets)
+The first deployment seeds the private bucket with the local archive and checkpoint. For later releases, seed new DVC objects with `publish-data` and `publish-model` before pushing updated pointers and locks to the deployment branch. The job restores and validates the exact dataset and checkpoints, re-publishes their verified DVC objects, updates the prediction Space, and publishes the React Admin app to the existing Docker training Space. [GitHub Actions secrets](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets)
 
 ### Cloud training
 
-Run **SleepOps cloud training** on the deployment branch from the GitHub Actions tab. The manual launch button appears when the workflow exists on the repository's default branch. Cloud training reuses the bucket setting and `HF_DEPLOY_TOKEN` above. It restores the DVC-pinned archive and saves each candidate's weights, normalizer, loss history, validation comparison, and optional held-out test report in `training-runs/<run-id>/` in the private bucket. The promoted production checkpoint and the stage-aware pipeline checkpoint have separate DVC pointers. [GitHub manual workflow runs](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)
+Run **SleepOps cloud training** on the deployment branch from the GitHub Actions tab. The manual launch button appears when the workflow exists on the repository's default branch. Cloud training reuses the bucket setting and `HF_DEPLOY_TOKEN` above. It restores the DVC-pinned archive and saves each candidate's weights, normalizer, loss history, validation comparison, and optional held-out test report in `training-runs/<run-id>/` in the private bucket. [GitHub manual workflow runs](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)
 
 ### Reuse the existing `assistance` Space
 
@@ -51,7 +51,6 @@ After cloning the Space repository and signing in, the Hugging Face CLI login is
 ```sh
 python deploy/huggingface/release.py pull-data --bucket NAMESPACE/sleepops-eeg-data
 python deploy/huggingface/release.py pull-model --bucket NAMESPACE/sleepops-eeg-data
-python deploy/huggingface/release.py pull-stage-model --bucket NAMESPACE/sleepops-eeg-data
 python -m sleepops validate --lock configs/dataset.json
 ```
 

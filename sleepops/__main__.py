@@ -18,7 +18,6 @@ def main(argv: Sequence[str] | None = None):
 
     for action, description in (
         ("train", "Train and track a new candidate."),
-        ("bootstrap", "Import and track the original project checkpoint."),
         ("evaluate", "Score a completed run on the held-out test split."),
         ("promote", "Apply validation gates and activate a candidate."),
     ):
@@ -27,17 +26,15 @@ def main(argv: Sequence[str] | None = None):
         if action != "promote":
             sub.add_argument("--archive", type=Path, default=Path("sleep_edf_wake_data.npz"))
             sub.add_argument("--device", choices=("auto", "cpu", "cuda"), default="auto")
-        if action in {"train", "bootstrap"}:
+        if action == "train":
             sub.add_argument("--config", type=Path, default=Path("configs/train.toml"))
             sub.add_argument("--promote", action="store_true")
-        if action in {"train", "bootstrap", "promote"}:
+        if action in {"train", "promote"}:
             sub.add_argument("--policy", type=Path, default=Path("configs/promotion.json"))
         if action in {"promote", "evaluate"}:
             sub.add_argument("--run", required=True)
         if action == "train":
             sub.add_argument("--epochs", type=int, help="Override the configured maximum epochs.")
-        if action == "bootstrap":
-            sub.add_argument("--artifacts", type=Path, default=Path("artifacts"))
 
     activate = commands.add_parser("activate", help="Activate or roll back to a previously promoted release.")
     activate.add_argument("--release", required=True)
@@ -55,10 +52,10 @@ def main(argv: Sequence[str] | None = None):
             if args.write:
                 write_json(args.write, manifest)
             print(json.dumps(manifest, indent=2))
-        elif args.action in {"train", "bootstrap"}:
+        elif args.action == "train":
             from sleepops.lifecycle import store_candidate
 
-            store_candidate(args, imported=args.action == "bootstrap")
+            store_candidate(args)
         elif args.action == "evaluate":
             from sleepops.lifecycle import evaluate_release
 

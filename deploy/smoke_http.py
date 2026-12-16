@@ -24,14 +24,15 @@ def main():
     with urlopen(request, timeout=10) as response:
         prediction = json.load(response)
     assert ready["status"] == "ready" and ready["release_id"] == prediction["release_id"]
-    assert len(prediction["asleep_probabilities"]) == 10
+    assert len(prediction["asleep_probabilities"]) == len(payload["features"])
     with urlopen(base + "/v1/demo/recordings", timeout=10) as response:
         recordings = json.load(response)["recordings"]
     assert end in next(row["window_ends_sec"] for row in recordings if row["id"] == record)
     with urlopen(base + f"/v1/demo/recordings/{record}/{end}/prediction", timeout=10) as response:
         assert json.load(response) == prediction
     if prediction["state"] == "asleep":
-        assert len(prediction["forecast"]["bins"]) == 13
+        assert len(prediction["forecast"]["bins"]) == 4
+        assert [item["minutes"] for item in prediction["forecast"]["within"]] == [15, 30, 60]
     else:
         assert prediction["forecast"] is None
     with urlopen(base + "/metrics", timeout=10) as response:

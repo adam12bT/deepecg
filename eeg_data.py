@@ -8,9 +8,10 @@ from numpy.lib.stride_tricks import sliding_window_view
 
 
 EPOCH_SEC = 30
-HISTORY = 10
+HISTORY = 60  # Epochs the model reads.
+ARCHIVE_HISTORY = 10  # Epochs stored per forecast window in the archive.
 N_FEATURES = 11
-N_CLASSES = 13
+N_BINS = 13  # Five-minute time bins used to describe the archive.
 N_STAGES = 5
 STAGE_NAMES = ("Wake", "N1", "N2", "N3", "REM")
 SPLITS = ("train", "validation", "test")
@@ -18,7 +19,11 @@ BANDS = ("delta", "theta", "alpha", "sigma", "beta")
 FEATURE_NAMES = tuple(f"{band}_{kind}_power" for kind in ("log", "relative") for band in BANDS) + (
     "log_rms",
 )
-CLASS_LABELS = tuple(f"{i * 5}–{(i + 1) * 5} min" for i in range(12)) + ("No onset <60 min",)
+BIN_LABELS = tuple(f"{i * 5}–{(i + 1) * 5} min" for i in range(12)) + ("No onset <60 min",)
+# The model predicts one exclusive outcome. Cumulative sums give "awakening within 15, 30, or 60 minutes".
+LIMITS_MIN = (15, 30, 60)
+CLASS_LABELS = ("0–15 min", "15–30 min", "30–60 min", "No onset <60 min")
+N_CLASSES = len(CLASS_LABELS)
 
 
 @dataclass
@@ -26,6 +31,7 @@ class EEGData:
     arrays: dict[str, np.ndarray]
     state_runs: list[np.ndarray]
     state_windows: dict[str, np.ndarray]
+    forecast_bins: np.ndarray
     forecast_classes: np.ndarray
 
 
@@ -43,7 +49,7 @@ def load_archive(path: str | Path, verbose: bool = True) -> EEGData:
             print(f"  {key:38} {str(value.shape):17} {value.dtype}")
 
     metadata = {
-        "epoch_sec": EPOCH_SEC, "history_epochs": HISTORY,
+        "epoch_sec": EPOCH_SEC, "history_epochs": ARCHIVE_HISTORY,
         "wake_minimum_sec": 120, "horizon_min": 60, "sampling_hz": 100,
     }
     for key, expected in metadata.items():
@@ -91,7 +97,7 @@ def load_archive(path: str | Path, verbose: bool = True) -> EEGData:
 
     for task, target, feature_shape in (
         ("state", "y_state", (N_FEATURES,)),
-        ("forecast", "y_forecast_min", (HISTORY, N_FEATURES)),
+        ("forecast", "y_forecast_min", (ARCHIVE_HISTORY, N_FEATURES)),
     ):
         y = a[target]
         x = a[f"X_{task}"]
@@ -121,10 +127,10 @@ def load_archive(path: str | Path, verbose: bool = True) -> EEGData:
                 "Sleep-stage labels must align with state rows and use Wake, N1, N2, N3, or REM.")
         require(np.array_equal(a["y_state"], stage != 0),
                 "Binary sleep labels must agree with the detailed sleep-stage labels.")
-    classes = forecast_targets(a)
+    bins = forecast_targets(a)
     runs, windows = build_state_windows(a)
     validate_forecast_histories(a)
-    data = EEGData(a, runs, windows, classes)
+    data = EEGData(a, runs, windows, bins, outcome_classes(bins))
     if verbose:
         print(f"\n{len(record_ids)} recordings / {len(np.unique(subjects))} people; disjoint subject splits")
         print("Counts in order Wake, Sleep for state and class 0 through 12 for forecast")
@@ -136,7 +142,7 @@ def load_archive(path: str | Path, verbose: bool = True) -> EEGData:
             print(f"  State epochs {state.sum():,}: {np.bincount(a['y_state'][state].astype(int), minlength=2)}")
             print(f"  State 10-epoch windows {len(endpoints):,}, by end label: "
                   f"{np.bincount(endpoints.astype(int), minlength=2)}")
-            print(f"  Forecast windows {forecast.sum():,}: {np.bincount(classes[forecast], minlength=N_CLASSES)}")
+            print(f"  Forecast windows {forecast.sum():,}: {np.bincount(bins[forecast], minlength=N_BINS)}")
         print("Verified every forecast history, target bin, onset sentinel, and observed sustained Wake.")
     return data
 
@@ -148,7 +154,7 @@ def forecast_targets(a):
     require(onset.shape == minutes.shape and onset.dtype.kind in "iu", "Invalid forecast onset array.")
     require(np.isfinite(minutes).all() and np.all((minutes >= 0) & (minutes <= 60)),
             "Forecast minutes must be in [0, 60].")
-    require(np.all(end >= HISTORY * EPOCH_SEC), "Forecast history starts before the recording.")
+    require(np.all(end >= ARCHIVE_HISTORY * EPOCH_SEC), "Forecast history starts before the recording.")
     observed = onset >= 0
     delta = onset[observed].astype(np.int64) - end[observed].astype(np.int64)
     require(np.all((delta >= 0) & (delta < 3600) & (delta % EPOCH_SEC == 0)),
@@ -157,10 +163,15 @@ def forecast_targets(a):
             "Capped targets must have sentinel -1 and target 60 minutes.")
     np.testing.assert_allclose(minutes[observed], delta / 60, rtol=0, atol=1e-6)
     classes = np.floor_divide(minutes, 5).astype(np.int64)
-    expected = np.full(len(minutes), N_CLASSES - 1, dtype=np.int64)
+    expected = np.full(len(minutes), N_BINS - 1, dtype=np.int64)
     expected[observed] = delta // 300
     np.testing.assert_array_equal(classes, expected)
     return classes
+
+
+def outcome_classes(bins):
+    """Group five-minute bins into 0-15, 15-30, 30-60 minutes, and no awakening."""
+    return np.searchsorted(np.asarray(LIMITS_MIN) // 5, bins, side="right").astype(np.int64)
 
 
 def build_state_windows(a):
@@ -170,9 +181,9 @@ def build_state_windows(a):
     runs = np.split(ordered, np.flatnonzero(boundaries) + 1)
     grouped = {name: [] for name in SPLITS}
     for run in runs:
-        if len(run) >= HISTORY:
-            grouped[split[run[0]]].append(sliding_window_view(run, HISTORY))
-    windows = {name: np.concatenate(parts) if parts else np.empty((0, HISTORY), dtype=np.int64)
+        if len(run) >= ARCHIVE_HISTORY:
+            grouped[split[run[0]]].append(sliding_window_view(run, ARCHIVE_HISTORY))
+    windows = {name: np.concatenate(parts) if parts else np.empty((0, ARCHIVE_HISTORY), dtype=np.int64)
                for name, parts in grouped.items()}
     for name, indices in windows.items():
         require(np.all(record[indices] == record[indices[:, :1]])
@@ -192,9 +203,9 @@ def validate_forecast_histories(a):
         labels = a["y_state"][state]
         rows = np.flatnonzero(a["forecast_record_id"] == record)
         end = a["forecast_epoch_end_sec"][rows]
-        positions = np.searchsorted(times, end)[:, None] - np.arange(HISTORY - 1, -1, -1)
+        positions = np.searchsorted(times, end)[:, None] - np.arange(ARCHIVE_HISTORY - 1, -1, -1)
         require(np.all((positions >= 0) & (positions < len(times))), f"Missing forecast history in {record}.")
-        np.testing.assert_array_equal(times[positions], end[:, None] - EPOCH_SEC * np.arange(HISTORY - 1, -1, -1))
+        np.testing.assert_array_equal(times[positions], end[:, None] - EPOCH_SEC * np.arange(ARCHIVE_HISTORY - 1, -1, -1))
         require(np.all(labels[positions[:, -1]] == 1), f"A forecast history ends on Wake in {record}.")
         np.testing.assert_allclose(a["X_forecast"][rows], a["X_state"][state[positions]], rtol=1e-6, atol=1e-7)
 
@@ -211,27 +222,39 @@ def validate_forecast_histories(a):
         np.testing.assert_array_equal(onset, expected, err_msg=f"Sustained Wake mismatch in {record}")
 
 
+def causal_histories(data, rows):
+    """State rows of each history ending at `rows`, up to HISTORY contiguous epochs, oldest first."""
+    ordered = np.concatenate(data.state_runs)
+    lengths = [len(run) for run in data.state_runs]
+    place = np.empty(len(ordered), dtype=np.int64)
+    place[ordered] = np.arange(len(ordered))
+    run_start = np.empty(len(ordered), dtype=np.int64)
+    run_start[ordered] = np.repeat(np.cumsum([0, *lengths[:-1]]), lengths)
+    end = place[rows]
+    start = np.maximum(end - HISTORY + 1, run_start[rows])
+    # A safe index for gathering. The unused suffix is zeroed after scaling.
+    indices = ordered[np.minimum(start[:, None] + np.arange(HISTORY), end[:, None])]
+    last = end - start
+    np.testing.assert_array_equal(indices[np.arange(len(rows)), last], rows)
+    return indices, last
+
+
 def evaluation_histories(data, split):
-    """One row per scored epoch, using the longest available causal history up to 10."""
+    """One row per scored epoch, using the longest available causal history."""
+    rows = np.concatenate([run for run in data.state_runs if data.arrays["state_split"][run[0]] == split])
+    np.testing.assert_array_equal(np.sort(rows), np.flatnonzero(data.arrays["state_split"] == split))
+    return *causal_histories(data, rows), rows
+
+
+def forecast_histories(data, split):
+    """Longest available causal history for every archived forecast row in a split."""
     a = data.arrays
-    windows, positions, rows = [], [], []
-    for run in data.state_runs:
-        if a["state_split"][run[0]] != split:
-            continue
-        end = np.arange(len(run))
-        start = np.maximum(end - HISTORY + 1, 0)
-        lookup = start[:, None] + np.arange(HISTORY)
-        observed = lookup <= end[:, None]
-        # A safe index for gathering. The unused suffix is zeroed after scaling.
-        windows.append(run[np.minimum(lookup, end[:, None])])
-        positions.append(end - start)
-        rows.append(run)
-    indices = np.concatenate(windows)
-    last = np.concatenate(positions)
-    targets = np.concatenate(rows)
-    np.testing.assert_array_equal(np.sort(targets), np.flatnonzero(a["state_split"] == split))
-    np.testing.assert_array_equal(indices[np.arange(len(targets)), last], targets)
-    return indices, last, targets
+    rows = np.flatnonzero(a["forecast_split"] == split)
+    lookup = {key: row for row, key in enumerate(zip(a["state_record_id"].tolist(),
+                                                     a["state_epoch_end_sec"].tolist()))}
+    state = np.asarray([lookup[key] for key in zip(a["forecast_record_id"][rows].tolist(),
+                                                   a["forecast_epoch_end_sec"][rows].tolist())], dtype=np.int64)
+    return *causal_histories(data, state), rows
 
 
 def fit_normalization(data):

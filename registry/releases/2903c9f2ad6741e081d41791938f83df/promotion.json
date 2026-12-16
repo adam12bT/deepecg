@@ -13,10 +13,10 @@
   "policy": {
     "max_causality_delta": 1e-05,
     "max_forecast_brier": 0.255,
-    "max_forecast_log_loss": 1.9,
+    "max_forecast_log_loss": 1.177,
     "min_balanced_accuracy": 0.85,
     "min_macro_f1": 0.87,
     "min_subjects": 10
   },
-  "promoted_at": "2026-11-23T23:10:52+00:00"
+  "promoted_at": "2026-12-15T23:37:06+00:00"
 }
